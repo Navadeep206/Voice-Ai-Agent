@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Local databases and generated run artifacts
+.data/
+data/runtime/
+logs/
+*.log
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
