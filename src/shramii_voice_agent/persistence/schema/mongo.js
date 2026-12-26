@@ -39,7 +39,46 @@ db.createCollection("interaction_events", {
             urgency: { enum: ["routine", "urgent"] }
           }
         }
-      }
+      },
+      oneOf: [
+        {
+          properties: {
+            event_type: { enum: ["call_response"] }
+          },
+          required: ["event_type", "call_outcome"]
+        },
+        {
+          properties: {
+            event_type: { enum: ["detail_extracted"] },
+            extracted_details: { bsonType: "object" }
+          },
+          required: ["event_type", "extracted_details"]
+        },
+        {
+          properties: {
+            event_type: { enum: ["agent_decision"] },
+            decision: { bsonType: "object" }
+          },
+          required: ["event_type", "decision"]
+        },
+        {
+          properties: {
+            event_type: { enum: ["faq_lookup"] }
+          },
+          required: ["event_type"]
+        },
+        {
+          properties: {
+            event_type: { enum: ["human_handoff"] },
+            decision: {
+              bsonType: "object",
+              properties: { handoff_required: { enum: [true] } },
+              required: ["handoff_required"]
+            }
+          },
+          required: ["event_type", "decision"]
+        }
+      ]
     }
   },
   validationAction: "error"
