@@ -96,4 +96,7 @@ transcripts to tracing without an approved privacy and retention policy.
 ## Design notes
 
 The implementation rules are in [`rules.md`](rules.md). The assignment
-requirements and phase work are recorded under [`docs/`](docs/).
+requirements and phase work are recorded under [`docs/`](docs/). The proposed
+booking-platform boundary is described in the
+[integration design](docs/booking-platform-integration.md); it is not a live
+vendor integration.
