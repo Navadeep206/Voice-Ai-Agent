@@ -37,3 +37,11 @@ details. Every handoff includes a typed reason for graph and audit handling.
 The module returns a handoff intent; the future workflow and persistence
 adapters must save the transcript, extracted payload when present, and handoff
 reason. It does not claim those writes have succeeded.
+
+## Example data
+
+`data/examples/detail_extraction.jsonl` contains 10 synthetic English and Hindi
+transcripts paired with the expected `ExtractedVisitDetails` shape. The file
+includes complete, missing, and ambiguous preferences. It documents examples
+for evaluation and prompt iteration; it is not a model-training dataset and
+does not contain customer data.
