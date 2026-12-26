@@ -75,15 +75,22 @@ schema collection has not been created. PostgreSQL and MongoDB do not share a
 distributed transaction; persistence errors are surfaced to the caller and
 the adapters use stable IDs for safe retries.
 
-## Current run path
+## Run the text simulation
 
-There is no production voice transport or end-user CLI yet. The reusable
-workflow is invoked from Python using the input fields documented in
-[the workflow guide](docs/workflow-graph.md). Gemini is only needed for model
-based detail extraction; FAQ lookup and scheduling use local deterministic
-logic. The optional `scripts/create_langsmith_traces.py` script creates two
-synthetic traces and requires `LANGSMITH_TRACING=true` plus a LangSmith API
-key.
+After installing the package, start an interaction with:
+
+```sh
+shramii-demo
+```
+
+The CLI presents the visit menu, answers FAQ questions from the local
+knowledge files, and routes eligible call responses through LangGraph. Add a
+Gemini API key to enable transcript detail extraction; without it, the detail
+agent records a safe handoff instead of inventing fields. To persist results,
+apply the database schemas and demo seed first, configure the database
+environment variables, then run `shramii-demo --persist`. The optional
+`scripts/create_langsmith_traces.py` script creates two synthetic traces and
+requires `LANGSMITH_TRACING=true` plus a LangSmith API key.
 
 Run the deterministic assignment scenarios, without database or API
 credentials, with `python scripts/run_scenarios.py`. See the

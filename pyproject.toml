@@ -16,5 +16,8 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
 ]
 
+[project.scripts]
+shramii-demo = "shramii_voice_agent.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
