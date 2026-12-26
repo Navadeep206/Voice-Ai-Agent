@@ -41,7 +41,7 @@ CREATE TABLE waiting_list_entries (
 );
 
 CREATE INDEX waiting_list_service_date_priority_idx
-    ON waiting_list_entries (service_date, priority DESC, created_at)
+    ON waiting_list_entries (service_date, priority ASC, waiting_entry_id ASC)
     WHERE status = 'waiting';
 
 -- A service slot belongs to one technician and one service date. Its time
