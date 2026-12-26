@@ -21,7 +21,7 @@ Define the values agents exchange and the database rules that protect call histo
 | `VisitRecord` | Repair visit and service date | Status is one of the defined visit states. |
 | `TechnicianRecord` and `ServiceSlotRecord` | Technician identity and a dated service window | Slot start must precede slot end. |
 | `WaitingListEntryRecord` | Customer waiting for a freed slot | Priority cannot be negative; status is explicit. |
-| `CallResponseRecord` | One attempted call response | Menu outcomes map to `1`, `2`, or `3`; no-answer and invalid-input outcomes have no selected menu option. |
+| `CallResponseRecord` | One attempted call response | A selected menu key must match its outcome; a later spoken correction can change the outcome with no selected menu key. No-answer and invalid-input outcomes have no selected menu option. |
 | `ExtractedVisitDetails` | Detail agent JSON | Blank/missing fields must appear in `uncertain_fields`; confidence is between 0 and 1. |
 | `DecisionRecord` | Scheduler/handoff decision | Every decision has a one-line reason; urgent decisions must hand off to a human. |
 | `ScheduleAssignmentRecord` | A visit assigned to one dated technician slot | Active assignment uniqueness is enforced by PostgreSQL. |

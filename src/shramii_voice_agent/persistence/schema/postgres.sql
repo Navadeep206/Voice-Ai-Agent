@@ -75,9 +75,9 @@ CREATE TABLE call_responses (
     selected_option TEXT,
     occurred_at TIMESTAMPTZ NOT NULL,
     CHECK (
-        (outcome = 'confirmed' AND selected_option = '1') OR
-        (outcome = 'cancelled' AND selected_option = '2') OR
-        (outcome = 'reschedule_requested' AND selected_option = '3') OR
+        (outcome = 'confirmed' AND (selected_option IS NULL OR selected_option = '1')) OR
+        (outcome = 'cancelled' AND (selected_option IS NULL OR selected_option = '2')) OR
+        (outcome = 'reschedule_requested' AND (selected_option IS NULL OR selected_option = '3')) OR
         (outcome NOT IN ('confirmed', 'cancelled', 'reschedule_requested')
             AND selected_option IS NULL)
     ),

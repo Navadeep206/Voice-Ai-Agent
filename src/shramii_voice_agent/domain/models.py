@@ -101,8 +101,8 @@ class CallResponseRecord(ContractModel):
             CallOutcome.CANCELLED: "2",
             CallOutcome.RESCHEDULE_REQUESTED: "3",
         }.get(self.outcome)
-        if expected is not None and self.selected_option != expected:
-            raise ValueError(f"{self.outcome.value} requires selected_option {expected}")
+        if expected is not None and self.selected_option not in (None, expected):
+            raise ValueError(f"{self.outcome.value} only permits selected_option {expected}")
         if expected is None and self.selected_option is not None:
             raise ValueError("selected_option is only valid for a menu outcome")
         return self
@@ -215,7 +215,9 @@ class InteractionEventRecord(ContractModel):
                 CallOutcome.CANCELLED: "2",
                 CallOutcome.RESCHEDULE_REQUESTED: "3",
             }.get(self.call_outcome)
-            if self.selected_option != expected:
+            if expected is None and self.selected_option is not None:
+                raise ValueError("selected_option is only valid for a menu outcome")
+            if expected is not None and self.selected_option not in (None, expected):
                 raise ValueError("selected_option does not match call_outcome")
         elif self.selected_option is not None:
             raise ValueError("selected_option is only valid for call_response events")
