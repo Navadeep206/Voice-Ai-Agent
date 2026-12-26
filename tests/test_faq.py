@@ -2,12 +2,29 @@ import unittest
 
 from shramii_voice_agent.agents.faq import FaqAgent, FaqNextStep
 from shramii_voice_agent.domain.enums import HandoffReason
+from shramii_voice_agent.knowledge.hybrid import HybridKnowledgeIndex
 from shramii_voice_agent.knowledge.retrieval import KnowledgeChunk, LocalKnowledgeIndex
 
 
 class _BrokenRetriever:
     def retrieve(self, question: str):
         raise RuntimeError("index unavailable")
+
+
+class _Embedder:
+    def __init__(self, vectors, *, error: bool = False) -> None:
+        self.vectors = vectors
+        self.error = error
+
+    def embed_documents(self, texts):
+        if self.error:
+            raise RuntimeError("embedding service unavailable")
+        return self.vectors
+
+    def embed_query(self, text):
+        if self.error:
+            raise RuntimeError("embedding service unavailable")
+        return [1.0, 0.0]
 
 
 class FaqAgentTests(unittest.TestCase):
@@ -32,3 +49,27 @@ class FaqAgentTests(unittest.TestCase):
         failed = FaqAgent(_BrokenRetriever()).answer("Can I reschedule?")
         self.assertEqual(missing.next_step, FaqNextStep.HUMAN_HANDOFF)
         self.assertEqual(failed.handoff_reason, HandoffReason.TECHNICAL_FAILURE)
+
+    def test_semantic_match_can_retrieve_a_paraphrase(self) -> None:
+        chunks = [
+            KnowledgeChunk("faq", "Visit changes", "A visit can be rescheduled by request."),
+            KnowledgeChunk("pricing", "Repair price", "No verified repair price is currently available.", True),
+        ]
+        index = HybridKnowledgeIndex(
+            chunks,
+            document_embedder=_Embedder([[1.0, 0.0], [0.0, 1.0]]),
+            query_embedder=_Embedder([]),
+        )
+        result = index.retrieve("Can I adjust my booking?")
+        self.assertEqual(result.chunk.source_id, "faq")
+        self.assertGreaterEqual(result.score, 0.55)
+
+    def test_embedding_failure_falls_back_to_local_index(self) -> None:
+        chunks = [KnowledgeChunk("faq", "Visit changes", "A visit can be rescheduled by request.")]
+        index = HybridKnowledgeIndex(
+            chunks,
+            document_embedder=_Embedder([], error=True),
+            query_embedder=_Embedder([], error=True),
+        )
+        result = index.retrieve("Can I reschedule my visit?")
+        self.assertEqual(result.chunk.source_id, "faq")

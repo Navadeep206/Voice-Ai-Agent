@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import warnings
 from datetime import date
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -17,7 +18,7 @@ from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleReque
 from shramii_voice_agent.domain.enums import Language
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
 from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_graph
-from shramii_voice_agent.knowledge.retrieval import LocalKnowledgeIndex
+from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever, LocalKnowledgeIndex
 from shramii_voice_agent.llm.config import GeminiModelConfig
 from shramii_voice_agent.llm.gemini import create_gemini_detail_extractor
 from shramii_voice_agent.persistence.factory import create_workflow_persistence
@@ -58,12 +59,35 @@ def _detail_agent(*, batch_slot_code: str | None = None) -> DetailAgent:
     return DetailAgent(_UnconfiguredExtractor())
 
 
-def _knowledge_index() -> LocalKnowledgeIndex:
+def _knowledge_index() -> KnowledgeRetriever:
     project_root = Path(__file__).resolve().parents[2]
-    return LocalKnowledgeIndex.from_files([
+    lexical = LocalKnowledgeIndex.from_files([
         project_root / "data/knowledge/faq.md",
         project_root / "data/knowledge/price-list.md",
     ])
+    if not os.environ.get("GEMINI_API_KEY", "").strip():
+        return lexical
+    try:
+        from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+        from shramii_voice_agent.knowledge.hybrid import HybridKnowledgeIndex
+
+        return HybridKnowledgeIndex(
+            list(lexical.chunks),
+            document_embedder=GoogleGenerativeAIEmbeddings(
+                model="gemini-embedding-001", task_type="RETRIEVAL_DOCUMENT"
+            ),
+            query_embedder=GoogleGenerativeAIEmbeddings(
+                model="gemini-embedding-001", task_type="RETRIEVAL_QUERY"
+            ),
+        )
+    except Exception as exc:
+        warnings.warn(
+            f"Gemini semantic FAQ retrieval unavailable; using local keyword retrieval: {exc}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return lexical
 
 
 def _services(

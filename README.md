@@ -110,12 +110,17 @@ This uses one synthetic call and detail extraction to enter the full
 6 existing bookings, and 4 eligible waiting-list entries. The batch extractor
 is deterministic and does not call Gemini. It writes the resulting decisions
 and any wait-list assignments to PostgreSQL and MongoDB. The optional
-`scripts/create_langsmith_traces.py` script creates synthetic LangSmith traces
-when tracing is enabled and an API key is configured.
+`scripts/create_langsmith_traces.py` script runs a real Gemini detail extraction
+through the `call_menu -> details -> schedule` graph and creates a second
+expected routing-failure trace. It requires valid Gemini and LangSmith keys and
+tracing enabled. The script prints direct trace URLs for assignment evidence.
 
 The assignment does not provide verified repair amounts. The price source
 therefore keeps pricing questions in a human handoff; adding sample numbers
-would present unsupported prices as facts.
+would present unsupported prices as facts. When a Gemini API key is configured,
+FAQ retrieval uses cached Gemini embeddings for semantic ranking and falls back
+to local synonym-aware retrieval if embedding calls fail. The demo should use
+synthetic questions because those queries are sent to Gemini for embeddings.
 
 Run the deterministic assignment scenarios, without database or API
 credentials, with `python scripts/run_scenarios.py`. See the

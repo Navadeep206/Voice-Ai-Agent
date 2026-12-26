@@ -82,9 +82,10 @@ is required to run the local workflow with tracing disabled.
 
 Traces can contain invocation inputs, outputs, prompts, and intermediate state.
 Keep tracing disabled for real customer calls unless the interaction is covered
-by an approved privacy and retention policy. The Phase 10 trace generator uses
-only fixed synthetic FAQ input and an invalid operation name. It does not load
-customer transcripts or call an LLM.
+by an approved privacy and retention policy. The trace generator uses a fixed
+synthetic repair transcript and an invalid operation name. The successful path
+calls Gemini for structured detail extraction and continues through the
+schedule node. It does not load customer transcripts or use database records.
 
 From the repository root, after installing the project and setting the local
 LangSmith environment variables, run:
@@ -93,10 +94,10 @@ LangSmith environment variables, run:
 python scripts/create_langsmith_traces.py
 ```
 
-The script creates one successful `phase-10-synthetic-success` trace and one
-failed `phase-10-synthetic-failure` trace in the configured project. The failed
-trace is an expected graph error from an unsupported operation. The script exits
-successfully only when both invocations behave as expected. In LangSmith, open
-the configured project, locate both runs by name, and save their URLs or
-screenshots for the assignment evidence. The script cannot create cloud traces
-without a valid LangSmith API key and network access.
+The script creates one successful `shramii-call-details-schedule` trace and one
+failed `shramii-expected-routing-failure` trace in the configured project. The
+successful root run contains the menu response, Gemini structured extraction,
+and slot assignment. The failed trace is an expected graph error from an
+unsupported operation. It prints direct URLs for both traces after confirming
+that LangSmith accepted the API key. Use only the synthetic transcript in this
+script; LangSmith records run inputs and outputs.

@@ -59,6 +59,11 @@ class LocalKnowledgeIndex:
             raise ValueError("knowledge passages cannot be blank")
         self._chunks = tuple(chunks)
 
+    @property
+    def chunks(self) -> tuple[KnowledgeChunk, ...]:
+        """Return the immutable source passages used by this local index."""
+        return self._chunks
+
     @classmethod
     def from_files(cls, paths: list[Path]) -> LocalKnowledgeIndex:
         """Read Markdown headings as passage boundaries; fail clearly if absent."""
