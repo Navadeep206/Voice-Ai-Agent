@@ -143,7 +143,19 @@ class WorkflowPersistence:
         self._postgres.persist_schedule(entries)
         for entry in entries:
             decision = entry.decision
-            key = f"schedule:{entry.visit_id}:{decision.action.value}"
+            if entry.assignment is not None:
+                slot_id = entry.assignment.service_slot_id
+                key = f"schedule:{entry.visit_id}:{decision.action.value}:{slot_id}"
+                decision = DecisionRecord(
+                    action=decision.action,
+                    reason=f"Visit assignment uses service slot {slot_id}.",
+                )
+            else:
+                handoff_reason = decision.handoff_reason.value if decision.handoff_reason else "none"
+                key = (
+                    f"schedule:{entry.visit_id}:{decision.action.value}:"
+                    f"{handoff_reason}:{decision.reason}"
+                )
             self._mongo.record_event(InteractionEventRecord(
                 schema_version=1,
                 event_id=_event_id(interaction_id, key),

@@ -64,7 +64,9 @@ call-attempt retry verifies the original payload and skips state transitions,
 so replaying an older attempt cannot undo a later outcome. The database's
 foreign keys and partial unique indexes remain the final guard against unknown
 visits, customer/visit mismatches, date mismatches, duplicate active bookings,
-and slot conflicts.
+and slot conflicts. Schedule audit IDs use the visit and assigned slot, so a
+retry after a partial PostgreSQL/MongoDB write remains idempotent even when the
+planner reports that it retained an existing assignment.
 `persistence/workflow.py` calls this adapter from graph nodes when the optional
 persistence service is configured.
 
