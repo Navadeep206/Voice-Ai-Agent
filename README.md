@@ -85,6 +85,11 @@ logic. The optional `scripts/create_langsmith_traces.py` script creates two
 synthetic traces and requires `LANGSMITH_TRACING=true` plus a LangSmith API
 key.
 
+Run the deterministic assignment scenarios, without database or API
+credentials, with `python scripts/run_scenarios.py`. See the
+[scenario results](docs/scenario-results.md) for the expected outcomes and
+their verification boundary.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and provide only the credentials for integrations
