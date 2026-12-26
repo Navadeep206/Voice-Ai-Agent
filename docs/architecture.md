@@ -101,6 +101,6 @@ The domain layer stays independent of LangGraph, LangChain, database drivers, an
 ## Current limitations
 
 - No telephony provider or live booking-platform adapter is connected.
-- The CLI can confirm/cancel/reschedule, collect details, and answer FAQs; schedule planning and the required eight-case walkthrough are available through the graph/agent scenario runner rather than a complete booking management screen.
+- The CLI can confirm/cancel/reschedule, collect and clarify details, answer FAQs, and run a seeded call-to-schedule batch through the graph. It remains a text simulation and does not place real calls.
 - MongoDB and PostgreSQL are not bundled; persistence requires user-provided services and environment settings.
 - LangSmith traces require a user-provided API key and explicit tracing configuration.

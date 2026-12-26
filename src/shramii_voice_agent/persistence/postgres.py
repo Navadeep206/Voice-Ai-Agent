@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
@@ -10,7 +11,23 @@ from psycopg.rows import dict_row
 
 from shramii_voice_agent.agents.scheduling import SchedulePlanEntry
 from shramii_voice_agent.domain.enums import CallOutcome
-from shramii_voice_agent.domain.models import CallResponseRecord
+from shramii_voice_agent.domain.models import (
+    CallResponseRecord,
+    ScheduleAssignmentRecord,
+    ServiceSlotRecord,
+    VisitRecord,
+    WaitingListEntryRecord,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleSnapshot:
+    """Consistent scheduling inputs loaded from the PostgreSQL source of truth."""
+
+    visits: tuple[VisitRecord, ...]
+    slots: tuple[ServiceSlotRecord, ...]
+    assignments: tuple[ScheduleAssignmentRecord, ...]
+    waiting_entries: tuple[WaitingListEntryRecord, ...]
 
 
 class PostgresRepository:
@@ -35,6 +52,48 @@ class PostgresRepository:
         if row is None:
             raise ValueError("customer is missing from PostgreSQL; refusing automated call")
         return bool(row[0])
+
+    def load_schedule_snapshot(self, service_date: date) -> ScheduleSnapshot:
+        """Load a typed visit, slot, booking, and eligible wait-list snapshot."""
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            visits = connection.execute(
+                """
+                SELECT visit_id, customer_id, service_date, status, appliance_type
+                FROM visits WHERE service_date = %s ORDER BY visit_id
+                """,
+                (service_date,),
+            ).fetchall()
+            slots = connection.execute(
+                """
+                SELECT service_slot_id, technician_id, service_date, slot_code, starts_at, ends_at
+                FROM service_slots WHERE service_date = %s ORDER BY starts_at, slot_code
+                """,
+                (service_date,),
+            ).fetchall()
+            assignments = connection.execute(
+                """
+                SELECT assignment_id, visit_id, service_slot_id, service_date, status
+                FROM schedule_assignments WHERE service_date = %s AND status = 'booked'
+                ORDER BY assignment_id
+                """,
+                (service_date,),
+            ).fetchall()
+            waiting = connection.execute(
+                """
+                SELECT waiting_entry_id, customer_id, service_date, priority, status
+                FROM waiting_list_entries
+                WHERE service_date = %s AND status = 'waiting'
+                ORDER BY priority, waiting_entry_id
+                """,
+                (service_date,),
+            ).fetchall()
+        return ScheduleSnapshot(
+            visits=tuple(VisitRecord.model_validate(row) for row in visits),
+            slots=tuple(ServiceSlotRecord.model_validate(row) for row in slots),
+            assignments=tuple(ScheduleAssignmentRecord.model_validate(row) for row in assignments),
+            waiting_entries=tuple(WaitingListEntryRecord.model_validate(row) for row in waiting),
+        )
 
     def record_call_response(self, response: CallResponseRecord) -> None:
         """Insert one call attempt idempotently and persist opt-out state."""

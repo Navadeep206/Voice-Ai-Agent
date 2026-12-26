@@ -1,10 +1,12 @@
-from uuid import UUID
 import unittest
+from datetime import date, time
+from uuid import UUID
 
 from shramii_voice_agent.agents.calling import CallingAgent
 from shramii_voice_agent.agents.details import DetailAgent
 from shramii_voice_agent.agents.faq import FaqAgent
-from shramii_voice_agent.agents.scheduling import SchedulePlanner
+from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
+from shramii_voice_agent.domain.models import ServiceSlotRecord
 from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_graph
 from shramii_voice_agent.knowledge.retrieval import KnowledgeChunk, LocalKnowledgeIndex
 
@@ -68,3 +70,30 @@ class WorkflowRoutingTests(unittest.TestCase):
 
         self.assertEqual(result["detail_result"].next_step.value, "ready_for_decision")
         self.assertEqual(extractor.calls, ["Refrigerator issue near Lotus Park, morning-1."])
+
+    def test_call_details_schedule_full_graph_path(self) -> None:
+        service_date = date(2027, 1, 5)
+        visit_id = UUID("30000000-0000-4000-8000-000000000001")
+        slot = ServiceSlotRecord(
+            service_slot_id=UUID("40000000-0000-4000-8000-000000000001"),
+            technician_id=UUID("20000000-0000-4000-8000-000000000001"),
+            service_date=service_date,
+            slot_code="morning-1",
+            starts_at=time(9),
+            ends_at=time(10),
+        )
+        extractor = _Extractor()
+        graph = build_voice_graph(_services(extractor))
+        result = graph.invoke({
+            "operation": "call_menu",
+            "menu_response": "1",
+            "detail_transcript": "Refrigerator issue near Lotus Park, morning-1.",
+            "active_visit_id": visit_id,
+            "service_date": service_date,
+            "schedule_requests": [ScheduleRequest(visit_id, service_date)],
+            "service_slots": [slot],
+        })
+
+        self.assertEqual(result["detail_result"].next_step.value, "ready_for_decision")
+        self.assertEqual(len(result["schedule_result"]), 1)
+        self.assertEqual(result["schedule_result"][0].assignment.service_slot_id, slot.service_slot_id)

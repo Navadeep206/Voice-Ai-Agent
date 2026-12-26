@@ -17,7 +17,7 @@ also provide a supported answer and request a human follow-up, as the
 price-list source does. The caller can persist the question, source reference,
 result, and handoff through the interaction event boundary.
 
-The retriever interface can later be implemented by a LangChain-backed
-retriever without changing the FAQ agent contract. This phase uses deterministic
-local retrieval so the demo is repeatable and has no external service or model
-credential requirement.
+The retriever interface can be replaced by a LangChain-backed or vector
+retriever without changing the FAQ agent contract. The current local index uses
+synonym-normalized token overlap for deterministic, no-network retrieval. It
+does not claim semantic embedding search.

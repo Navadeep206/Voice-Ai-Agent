@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID, uuid5
 
 from shramii_voice_agent.agents.calling import CallingAgentResult
@@ -17,7 +17,7 @@ from shramii_voice_agent.domain.enums import (
 )
 from shramii_voice_agent.domain.models import DecisionRecord, InteractionEventRecord
 from shramii_voice_agent.persistence.mongodb import MongoEventRepository
-from shramii_voice_agent.persistence.postgres import PostgresRepository
+from shramii_voice_agent.persistence.postgres import PostgresRepository, ScheduleSnapshot
 
 
 class WorkflowPersistence:
@@ -30,6 +30,14 @@ class WorkflowPersistence:
     def is_do_not_call(self, customer_id: UUID) -> bool:
         """Return the durable opt-out state before a new automated interaction."""
         return self._postgres.is_do_not_call(customer_id)
+
+    def load_schedule_snapshot(self, service_date: date) -> ScheduleSnapshot:
+        """Read the batch context needed by the CLI's end-to-end schedule demo."""
+        return self._postgres.load_schedule_snapshot(service_date)
+
+    def close(self) -> None:
+        """Release the MongoDB client owned by the persistence composition."""
+        self._mongo.close()
 
     def record_call(self, result: CallingAgentResult) -> None:
         response = result.response

@@ -24,7 +24,7 @@ db.createCollection("interaction_events", {
         transcript_text: { bsonType: ["string", "null"] },
         language: { enum: ["en", "hi", "unknown"] },
         call_outcome: {
-          enum: ["confirmed", "cancelled", "reschedule_requested", "no_answer", "invalid_input", "do_not_call", "call_failed"]
+          enum: ["confirmed", "cancelled", "reschedule_requested", "no_answer", "invalid_input", "do_not_call", "call_failed", null]
         },
         selected_option: { enum: ["1", "2", "3", null] },
         extracted_details: { bsonType: ["object", "null"] },

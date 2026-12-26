@@ -62,6 +62,8 @@ The synthetic PostgreSQL seed is repeatable and creates 10 customers and
 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting
 list entries for 2027-01-05. These fixed records make scheduling examples
 deterministic; edit the date consistently if you choose a different demo day.
+The batch demo consumes eligible waiting-list entries by booking open slots,
+so rerunning it will retain those bookings rather than recreate the wait list.
 
 The adapter factory validates the settings and checks both databases during
 startup:
@@ -88,20 +90,41 @@ shramii-demo
 ```
 
 The CLI presents the visit menu, answers FAQ questions from the local
-knowledge files, and routes eligible call responses through LangGraph. Add a
-Gemini API key to enable transcript detail extraction; without it, the detail
-agent records a safe handoff instead of inventing fields. To persist results,
-apply the database schemas and demo seed first, configure the database
-environment variables, then run `shramii-demo --persist`. The CLI uses the
-seeded synthetic customer and visit and checks the PostgreSQL do-not-call flag
-before starting. The optional
-`scripts/create_langsmith_traces.py` script creates two synthetic traces and
-requires `LANGSMITH_TRACING=true` plus a LangSmith API key.
+knowledge files, and routes call responses through LangGraph. For confirm and
+reschedule paths it can collect repair details, ask up to two clarification
+questions, then schedule only when the detail agent returns a complete result.
+Add a Gemini API key to enable transcript detail extraction; without it, the
+detail agent records a safe handoff instead of inventing fields. To persist an
+interactive result, apply the database schemas and demo seed first, configure
+the database environment variables, then run `shramii-demo --persist`. The CLI
+checks the PostgreSQL do-not-call flag before starting.
+
+Run the complete seeded batch path with:
+
+```sh
+shramii-demo --persist --batch-demo
+```
+
+This uses one synthetic call and detail extraction to enter the full
+`call_menu -> details -> schedule` graph, loading all 10 seeded visits, their
+6 existing bookings, and 4 eligible waiting-list entries. The batch extractor
+is deterministic and does not call Gemini. It writes the resulting decisions
+and any wait-list assignments to PostgreSQL and MongoDB. The optional
+`scripts/create_langsmith_traces.py` script creates synthetic LangSmith traces
+when tracing is enabled and an API key is configured.
+
+The assignment does not provide verified repair amounts. The price source
+therefore keeps pricing questions in a human handoff; adding sample numbers
+would present unsupported prices as facts.
 
 Run the deterministic assignment scenarios, without database or API
 credentials, with `python scripts/run_scenarios.py`. See the
 [scenario results](docs/scenario-results.md) for the expected outcomes and
 their verification boundary.
+
+Install the optional test dependency with `python -m pip install -e '.[test]'`
+and run the agent, graph, CLI composition, and persistence boundary tests with
+`python -m pytest -q`.
 
 ## Configuration
 

@@ -1,23 +1,29 @@
-"""Terminal text simulation composed from the reusable workflow modules."""
+"""Terminal composition root for one interaction or a seeded batch demo."""
 
 from __future__ import annotations
 
+import argparse
 import os
+from datetime import date
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from dotenv import load_dotenv
 
 from shramii_voice_agent.agents.calling import CALL_MENU, CallingAgent
-from shramii_voice_agent.agents.details import DetailAgent
+from shramii_voice_agent.agents.details import DetailAgent, DetailNextStep
 from shramii_voice_agent.agents.faq import FaqAgent
-from shramii_voice_agent.agents.scheduling import SchedulePlanner
+from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
+from shramii_voice_agent.domain.enums import Language
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
 from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_graph
 from shramii_voice_agent.knowledge.retrieval import LocalKnowledgeIndex
 from shramii_voice_agent.llm.config import GeminiModelConfig
 from shramii_voice_agent.llm.gemini import create_gemini_detail_extractor
 from shramii_voice_agent.persistence.factory import create_workflow_persistence
+from shramii_voice_agent.persistence.postgres import ScheduleSnapshot
+
+SERVICE_DATE = date(2027, 1, 5)
 
 
 class _UnconfiguredExtractor:
@@ -27,7 +33,26 @@ class _UnconfiguredExtractor:
         raise RuntimeError("Gemini detail extraction is not configured")
 
 
-def _detail_agent() -> DetailAgent:
+class _BatchDemoExtractor:
+    """Deterministic, clearly synthetic detail result for the seeded batch run."""
+
+    def __init__(self, preferred_slot_code: str) -> None:
+        self._preferred_slot_code = preferred_slot_code
+
+    def extract(self, transcript_text: str) -> ExtractedVisitDetails:
+        return ExtractedVisitDetails(
+            language=Language.ENGLISH,
+            appliance_problem="refrigerator is not cooling",
+            address_landmark="Lotus Park",
+            preferred_slot_code=self._preferred_slot_code,
+            confidence=0.99,
+            uncertain_fields=[],
+        )
+
+
+def _detail_agent(*, batch_slot_code: str | None = None) -> DetailAgent:
+    if batch_slot_code is not None:
+        return DetailAgent(_BatchDemoExtractor(batch_slot_code))
     if os.environ.get("GEMINI_API_KEY", "").strip():
         return DetailAgent(create_gemini_detail_extractor(GeminiModelConfig.from_environment()))
     return DetailAgent(_UnconfiguredExtractor())
@@ -39,6 +64,48 @@ def _knowledge_index() -> LocalKnowledgeIndex:
         project_root / "data/knowledge/faq.md",
         project_root / "data/knowledge/price-list.md",
     ])
+
+
+def _services(
+    *,
+    batch_slot_code: str | None = None,
+    persistence=None,
+    customer_id: UUID = UUID("10000000-0000-4000-8000-000000000001"),
+    visit_id: UUID = UUID("30000000-0000-4000-8000-000000000001"),
+) -> WorkflowServices:
+    return WorkflowServices(
+        calling=CallingAgent(
+            interaction_id=uuid4(),
+            customer_id=customer_id,
+            visit_id=visit_id,
+        ),
+        details=_detail_agent(batch_slot_code=batch_slot_code),
+        faq=FaqAgent(_knowledge_index()),
+        scheduler=SchedulePlanner(),
+        persistence=persistence,
+    )
+
+
+def _schedule_state(snapshot: ScheduleSnapshot, active_visit_id: UUID) -> dict[str, object]:
+    waiting_by_customer = {entry.customer_id: entry for entry in snapshot.waiting_entries}
+    requests = [
+        ScheduleRequest(
+            visit_id=visit.visit_id,
+            service_date=visit.service_date,
+            waiting_entry_id=(entry.waiting_entry_id if (entry := waiting_by_customer.get(visit.customer_id)) else None),
+            priority=entry.priority if entry else 0,
+        )
+        for visit in snapshot.visits
+    ]
+    if sum(request.waiting_entry_id is not None for request in requests) != len(snapshot.waiting_entries):
+        raise ValueError("every waiting-list entry must match exactly one visit for the service date")
+    return {
+        "active_visit_id": active_visit_id,
+        "service_date": snapshot.visits[0].service_date if snapshot.visits else SERVICE_DATE,
+        "schedule_requests": requests,
+        "service_slots": list(snapshot.slots),
+        "existing_assignments": list(snapshot.assignments),
+    }
 
 
 def _print_result(result: dict[str, object]) -> None:
@@ -65,77 +132,145 @@ def _print_result(result: dict[str, object]) -> None:
         print(result["handoff_message"])
 
 
-def main() -> int:
-    """Run one local text interaction; optional persistence is enabled by flag."""
-    import argparse
+def _run_batch_demo(persistence) -> int:
+    snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+    if not snapshot.visits:
+        raise RuntimeError(f"no visits are seeded for {SERVICE_DATE.isoformat()}")
+    if not snapshot.assignments:
+        raise RuntimeError("the batch demo needs at least one seeded active booking")
+    active = next(
+        visit for visit in snapshot.visits
+        if any(item.visit_id == visit.visit_id for item in snapshot.assignments)
+    )
+    slot_codes = {slot.service_slot_id: slot.slot_code for slot in snapshot.slots}
+    active_slot = next(item for item in snapshot.assignments if item.visit_id == active.visit_id)
+    services = _services(
+        batch_slot_code=slot_codes[active_slot.service_slot_id],
+        persistence=persistence,
+        customer_id=active.customer_id,
+        visit_id=active.visit_id,
+    )
+    if persistence.is_do_not_call(active.customer_id):
+        print("The selected synthetic customer opted out; no automated interaction was started.")
+        return 0
+    state = _schedule_state(snapshot, active.visit_id)
+    graph = build_voice_graph(services)
+    print(
+        f"Running synthetic batch: {len(snapshot.visits)} visits, "
+        f"{len(snapshot.waiting_entries)} eligible wait-list entries, "
+        f"{len(snapshot.assignments)} existing bookings."
+    )
+    result = graph.invoke({
+        "operation": "call_menu",
+        "menu_response": "1",
+        "detail_transcript": "Refrigerator is not cooling near Lotus Park; preferred slot "
+        f"{slot_codes[active_slot.service_slot_id]}.",
+        **state,
+    }, config={"run_name": "shramii-synthetic-batch", "tags": ["synthetic", "seeded-batch"]})
+    _print_result(result)
+    return 0
 
+
+def _interactive(persistence) -> int:
+    services = _services(persistence=persistence)
+    graph = build_voice_graph(services)
+    print("Shramii appliance visit text simulation (synthetic IDs; no real calls).")
+    print("1 confirm, 2 cancel, 3 reschedule, 4 ask a FAQ, or type stop to opt out.")
+    print("Type /no-answer to record an unanswered call.")
+    choice = input(f"{CALL_MENU}\nYour response: ").strip()
+    if choice == "4":
+        result = graph.invoke({"operation": "faq", "faq_question": input("Your question: ")})
+        _print_result(result)
+        return 0
+
+    result = _invoke_menu(graph, choice)
+    while result["call_result"].next_step.value == "retry_menu":
+        retry = input(result["call_result"].message + "\nYour response: ").strip()
+        result = _invoke_menu(graph, retry)
+    _print_result(result)
+
+    call_result = result["call_result"]
+    if call_result.next_step.value != "collect_details":
+        if persistence is not None and call_result.response.outcome.value == "cancelled":
+            _run_waitlist_schedule(graph, persistence)
+        return 0
+
+    correction = input("Any correction to your menu choice? Press Enter to continue: ").strip()
+    if correction:
+        result = graph.invoke({"operation": "call_follow_up", "follow_up_text": correction})
+        _print_result(result)
+        if result["call_result"].response.outcome.value in {"cancelled", "do_not_call"}:
+            if persistence is not None and result["call_result"].response.outcome.value == "cancelled":
+                _run_waitlist_schedule(graph, persistence)
+            return 0
+
+    transcript = input("Share the appliance issue, nearby landmark, and exact slot code: ").strip()
+    result = _run_detail_operation(graph, persistence, services.calling.visit_id, transcript)
+    attempts = 0
+    while (
+        result.get("detail_result") is not None
+        and result["detail_result"].next_step == DetailNextStep.ASK_CLARIFICATION
+        and attempts < 2
+    ):
+        attempts += 1
+        clarification = input(result["detail_result"].message + "\nClarification: ").strip()
+        transcript = f"{transcript}\nCustomer clarification: {clarification}"
+        result = _run_detail_operation(graph, persistence, services.calling.visit_id, transcript)
+    _print_result(result)
+    if result.get("detail_result") is not None and result["detail_result"].next_step == DetailNextStep.ASK_CLARIFICATION:
+        print("Clarification limit reached; a team member must follow up before scheduling.")
+    if persistence is not None:
+        print("Database persistence completed for recorded workflow outcomes.")
+    return 0
+
+
+def _invoke_menu(graph, choice: str) -> dict[str, object]:
+    return graph.invoke({
+        "operation": "call_menu",
+        "menu_response": None if choice.casefold() == "/no-answer" else choice,
+    })
+
+
+def _run_detail_operation(graph, persistence, visit_id: UUID, transcript: str) -> dict[str, object]:
+    state: dict[str, object] = {"operation": "details", "detail_transcript": transcript}
+    if persistence is not None:
+        snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+        state.update(_schedule_state(snapshot, visit_id))
+    return graph.invoke(state)
+
+
+def _run_waitlist_schedule(graph, persistence) -> None:
+    snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+    if not snapshot.visits:
+        return
+    result = graph.invoke({
+        "operation": "schedule",
+        **_schedule_state(snapshot, snapshot.visits[0].visit_id),
+    })
+    _print_result(result)
+
+
+def main() -> int:
+    """Run one local text interaction or the repeatable seeded batch demo."""
     load_dotenv(override=False)
     parser = argparse.ArgumentParser(description="Run the Shramii text simulation.")
+    parser.add_argument("--persist", action="store_true", help="write to configured PostgreSQL and MongoDB")
     parser.add_argument(
-        "--persist",
+        "--batch-demo",
         action="store_true",
-        help="write outcomes to configured PostgreSQL and MongoDB services",
+        help="run one synthetic call-to-schedule graph with the 10-visit/4-wait-list database seed",
     )
     args = parser.parse_args()
-
-    interaction_id = uuid4()
-    customer_id = UUID("10000000-0000-4000-8000-000000000001")
-    visit_id = UUID("30000000-0000-4000-8000-000000000001")
+    if args.batch_demo and not args.persist:
+        parser.error("--batch-demo requires --persist")
     persistence = create_workflow_persistence() if args.persist else None
     try:
-        if persistence is not None and persistence.is_do_not_call(customer_id):
+        if args.batch_demo:
+            return _run_batch_demo(persistence)
+        if persistence is not None and persistence.is_do_not_call(UUID("10000000-0000-4000-8000-000000000001")):
             print("This synthetic customer opted out; no automated interaction was started.")
             return 0
-        services = WorkflowServices(
-            calling=CallingAgent(
-                interaction_id=interaction_id,
-                customer_id=customer_id,
-                visit_id=visit_id,
-            ),
-            details=_detail_agent(),
-            faq=FaqAgent(_knowledge_index()),
-            scheduler=SchedulePlanner(),
-            persistence=persistence,
-        )
-        graph = build_voice_graph(services)
-        print("Shramii appliance visit text simulation (synthetic IDs; no real calls).")
-        print("1 confirm, 2 cancel, 3 reschedule, 4 ask a FAQ, or type stop to opt out.")
-        print("Type /no-answer to record an unanswered call.")
-        choice = input(f"{CALL_MENU}\nYour response: ").strip()
-        if choice == "4":
-            result = graph.invoke({
-                "operation": "faq",
-                "faq_question": input("Your question: "),
-            })
-        else:
-            transcript = None
-            if choice in {"1", "3"}:
-                transcript = input("Share the appliance issue, landmark, and exact slot code: ")
-                if not os.environ.get("GEMINI_API_KEY", "").strip():
-                    print("Gemini is not configured; detail extraction will safely hand off.")
-            result = graph.invoke({
-                "operation": "call_menu",
-                "menu_response": None if choice.casefold() == "/no-answer" else choice,
-                **({"detail_transcript": transcript} if transcript is not None else {}),
-            })
-            while (
-                result.get("call_result") is not None
-                and result["call_result"].next_step.value == "retry_menu"
-            ):
-                retry = input(result["call_result"].message + "\nYour response: ").strip()
-                retry_state: dict[str, object] = {
-                    "operation": "call_menu",
-                    "menu_response": None if retry.casefold() == "/no-answer" else retry,
-                }
-                if retry in {"1", "3"}:
-                    retry_state["detail_transcript"] = input(
-                        "Share the appliance issue, landmark, and exact slot code: "
-                    )
-                result = graph.invoke(retry_state)
-        _print_result(result)
-        if args.persist:
-            print("Database persistence completed for this workflow result.")
-        return 0
+        return _interactive(persistence)
     finally:
         if persistence is not None:
             persistence.close()

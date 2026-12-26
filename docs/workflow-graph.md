@@ -53,10 +53,19 @@ batch `schedule_requests`, and the date's `service_slots`. The graph inserts the
 validated preferred slot from the detail result into the matching request
 before invoking the planner. It requires exactly one matching request.
 
-Clarification results end the current run so the simulation or a human can
-collect more input and invoke the detail operation again. A ready detail result
-without scheduling context also ends cleanly, leaving persistence and workflow
-continuation to the composition layer.
+Clarification results end the current graph invocation. The CLI collects a
+clarification, appends it to the original transcript, refreshes its scheduling
+snapshot, and invokes the detail operation again. It allows two clarification
+turns, then reports a human follow-up instead of scheduling uncertain details.
+A ready detail result without scheduling context ends cleanly. The persisted
+CLI loads a typed PostgreSQL snapshot before the detail operation, allowing the
+detail node to route into the schedule node in the same invocation.
+
+`shramii-demo --persist --batch-demo` runs one deterministic synthetic
+`call_menu -> details -> schedule` path with all 10 seeded visits, the 6
+existing bookings, and the 4 eligible waiting-list entries as scheduling
+context. The demo reads the snapshot from PostgreSQL and writes schedule
+decisions through the existing persistence boundary.
 
 ## Dependency
 
