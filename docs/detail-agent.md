@@ -34,9 +34,10 @@ phrases route to a human before ordinary scheduling. Extractor exceptions and
 schema validation failures become a technical handoff with no fabricated
 details. Every handoff includes a typed reason for graph and audit handling.
 
-The module returns a handoff intent; the future workflow and persistence
-adapters must save the transcript, extracted payload when present, and handoff
-reason. It does not claim those writes have succeeded.
+The module returns a handoff intent. When the graph is composed with the
+optional persistence sink, the transcript, extracted payload when present, and
+handoff reason are saved to MongoDB. A failed repository write is surfaced to
+the caller; without persistence, the result is in-memory only.
 
 ## Example data
 

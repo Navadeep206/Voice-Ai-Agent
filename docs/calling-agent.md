@@ -39,10 +39,11 @@ both records for audit. A spoken cancellation similarly records a later
 are returned for transcript logging. A blank follow-up is escalated as unclear.
 
 Stop-contact phrases are checked before other intent handling, including after
-a menu choice. The result exposes `suppress_future_calls=True`; the graph or
-application service must persist that customer suppression before scheduling
-any later automated call. This module reports the intent but does not claim the
-database write has succeeded.
+a menu choice. The result exposes `suppress_future_calls=True`. When graph
+persistence is configured, the PostgreSQL adapter records the do-not-call
+outcome and updates the customer's suppression flag in the same transaction.
+Without persistence, the result remains an intent and must not authorize a
+later automated call.
 
 ## Integration and limits
 
@@ -51,5 +52,5 @@ PostgreSQL boundary. `transcript_text` and the remaining result fields provide
 the data needed for the MongoDB interaction event and graph routing. A failed
 repository write must be surfaced by the persistence/workflow layer. The
 current text rules are deterministic and intentionally small; speech
-recognition, multilingual intent models, telephony, and durable suppression
-writes belong to later adapter phases.
+recognition, multilingual intent models, telephony, and provider connectivity
+are outside the current prototype.
