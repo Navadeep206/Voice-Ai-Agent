@@ -50,8 +50,14 @@ MongoDB setup script in `mongosh`:
 
 ```sh
 psql "$POSTGRES_DSN" -f src/shramii_voice_agent/persistence/schema/postgres.sql
+psql "$POSTGRES_DSN" -f src/shramii_voice_agent/persistence/schema/demo_seed.sql
 mongosh "$MONGODB_URI" src/shramii_voice_agent/persistence/schema/mongo.js
 ```
+
+The synthetic PostgreSQL seed is repeatable and creates 10 customers and
+visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting
+list entries for 2027-01-05. These fixed records make scheduling examples
+deterministic; edit the date consistently if you choose a different demo day.
 
 The adapter factory validates the settings and checks both databases during
 startup:
