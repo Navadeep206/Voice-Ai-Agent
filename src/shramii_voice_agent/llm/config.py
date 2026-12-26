@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from dotenv import load_dotenv
+
 
 @dataclass(frozen=True, slots=True)
 class GeminiModelConfig:
@@ -24,6 +26,7 @@ class GeminiModelConfig:
     @classmethod
     def from_environment(cls) -> GeminiModelConfig:
         """Load explicit values without reading or printing local secret files."""
+        load_dotenv(override=False)
         model_name = os.environ.get("SHRAMII_GEMINI_MODEL", "").strip()
         api_key = os.environ.get("GEMINI_API_KEY", "").strip()
         missing = [

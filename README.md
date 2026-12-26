@@ -106,9 +106,9 @@ their verification boundary.
 ## Configuration
 
 Copy `.env.example` to `.env` and provide only the credentials for integrations
-you are using. Python does not automatically load `.env`; export its values in
-your shell or use your process manager's environment configuration. The
-LangSmith example is disabled by default. Do not send real customer
+you are using. The CLI and database/model config loaders read `.env` without
+overriding environment variables already set by your shell or process manager.
+The LangSmith example is disabled by default. Do not send real customer
 transcripts to tracing without an approved privacy and retention policy.
 
 ## Design notes

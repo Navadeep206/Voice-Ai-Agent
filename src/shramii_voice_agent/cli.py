@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from dotenv import load_dotenv
+
 from shramii_voice_agent.agents.calling import CALL_MENU, CallingAgent
 from shramii_voice_agent.agents.details import DetailAgent
 from shramii_voice_agent.agents.faq import FaqAgent
@@ -67,6 +69,7 @@ def main() -> int:
     """Run one local text interaction; optional persistence is enabled by flag."""
     import argparse
 
+    load_dotenv(override=False)
     parser = argparse.ArgumentParser(description="Run the Shramii text simulation.")
     parser.add_argument(
         "--persist",

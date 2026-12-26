@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from dotenv import load_dotenv
+
 
 @dataclass(frozen=True, slots=True)
 class DatabaseConfig:
@@ -21,6 +23,7 @@ class DatabaseConfig:
 
     @classmethod
     def from_environment(cls) -> DatabaseConfig:
+        load_dotenv(override=False)
         values = {
             "POSTGRES_DSN": os.environ.get("POSTGRES_DSN", "").strip(),
             "MONGODB_URI": os.environ.get("MONGODB_URI", "").strip(),
