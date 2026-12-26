@@ -23,17 +23,29 @@ flowchart TD
 
 `graph/workflow.py` builds a LangGraph `StateGraph` with explicit operation
 routing and typed state fields. Nodes call the existing agent modules and
-return result objects; they do not write to databases or print to the terminal.
-Handoff paths converge on a node that exposes one typed reason and a
-customer-facing follow-up message.
+return result objects. Persistence is an optional protocol dependency, so the
+graph stays independent of database drivers while production composition can
+record each result. Handoff paths converge on a node that exposes one typed
+reason and a customer-facing follow-up message.
 
 ## Invocation contract
 
 Construct a fresh `WorkflowServices` bundle per interaction. The calling-agent
 instance inside it is intentionally session-scoped so a later `call_follow_up`
-operation can apply a correction to the earlier menu choice. The graph has no
-checkpointer or database integration yet; a process restart loses this
-in-memory calling state.
+operation can apply a correction to the earlier menu choice. To enable durable
+audit writes, create the configured adapter with
+`create_workflow_persistence()` and pass it as `WorkflowServices.persistence`.
+Call `persistence.close()` when the application shuts down. Database schemas
+must be applied before creating the adapter; startup pings both stores and
+fails if either is unavailable. The graph still has no checkpointer, so a
+process restart loses in-memory calling state even though completed outcomes
+are persisted.
+
+PostgreSQL writes relational call outcomes and schedule assignments in short
+transactions. MongoDB stores validated interaction events and handoff records.
+These two databases do not share a distributed transaction: if MongoDB fails
+after a PostgreSQL commit, the graph surfaces the failure and an idempotent
+workflow retry can safely repeat the writes using stable event and attempt IDs.
 
 Operations are `call_menu`, `call_follow_up`, `details`, `faq`, and `schedule`.
 For detail-to-schedule routing, provide `active_visit_id`, `service_date`, the

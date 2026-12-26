@@ -1,8 +1,8 @@
-# Phase 3: Data Contracts and Database Schema
+# Data Contracts and Database Persistence
 
 ## Goal
 
-Define the values agents exchange and the database rules that protect call history and technician capacity. The contracts use Pydantic 2; the SQL and MongoDB scripts define the persistence boundaries.
+Define the values agents exchange and the database rules that protect call history and technician capacity. The contracts use Pydantic 2; SQL and MongoDB scripts define the persistence boundaries, and Python repositories write workflow results through those boundaries.
 
 ## Shared identifiers and date rules
 
@@ -56,6 +56,13 @@ The preferred slot is only a customer preference at this boundary. A later sched
 - `call_responses`: one row per attempt, including no answer and invalid input.
 - `schedule_assignments`: assignment history with booked/cancelled status.
 
+`persistence/postgres.py` writes call responses idempotently, persists schedule
+assignments inside a transaction, and exposes the schedule-by-technician query.
+The database's foreign keys and partial unique indexes remain the final guard
+against unknown visits, date mismatches, duplicate active bookings, and slot
+conflicts. `persistence/workflow.py` calls this adapter from graph nodes when
+the optional persistence service is configured.
+
 Two partial unique indexes protect active bookings: one active visit per technician slot and one active slot per visit. Cancelled rows remain as history and release the slot. `call_responses` also has a unique `(interaction_id, attempt_number)` key so retrying the same recorded attempt cannot create a duplicate row.
 
 List tomorrow’s active schedule by technician, passing the configured service date as `$1`:
@@ -86,6 +93,12 @@ The `service_slots` exclusion constraint rejects overlapping windows for the sam
 ## MongoDB interaction events
 
 `src/shramii_voice_agent/persistence/schema/mongo.js` creates an `interaction_events` collection with validation for the stable event envelope. Event payloads can contain the transcript, call outcome, extracted details, or decision record. The Python contract requires the matching payload for call-response, detail-extracted, agent-decision, and human-handoff event types. Each event has a UUID `event_id` unique index for idempotent persistence, and an interaction timeline index. The partial handoff index supports the required human-case lookup.
+
+`persistence/mongodb.py` writes these validated events and exposes a sorted
+handoff lookup. `persistence/factory.py` reads database settings from the
+environment, checks both services at startup, and returns the workflow audit
+sink. Configure `POSTGRES_DSN`, `MONGODB_URI`, and `MONGODB_DATABASE` after
+applying the matching schema files.
 
 Example MongoDB document:
 
@@ -119,7 +132,14 @@ db.interaction_events
   .sort({ occurred_at: -1 });
 ```
 
-## Phase 3 exit criteria
+## Persistence boundary
+
+PostgreSQL and MongoDB do not support one shared transaction here. Workflow
+writes use stable idempotency keys so a failed run can be retried, but an
+application should surface persistence errors and avoid reporting a durable
+success until all required writes complete.
+
+## Completion criteria
 
 - Agent and persistence data shapes are explicit and validated.
 - Every attempted call has a relational outcome record; full transcript text and flexible agent payloads live in MongoDB.

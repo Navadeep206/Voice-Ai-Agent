@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 from uuid import UUID
 
 from langgraph.graph import END, START, StateGraph
@@ -55,6 +55,36 @@ class WorkflowServices:
     details: DetailAgent
     faq: FaqAgent
     scheduler: SchedulePlanner
+    persistence: WorkflowAuditSink | None = None
+
+
+class WorkflowAuditSink(Protocol):
+    """Persistence boundary used by graph nodes without database coupling."""
+
+    def record_call(self, result: CallingAgentResult) -> None: ...
+
+    def record_details(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        visit_id: UUID | None,
+        result: DetailAgentResult,
+    ) -> None: ...
+
+    def record_faq(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        visit_id: UUID | None,
+        result: FaqAgentResult,
+    ) -> None: ...
+
+    def record_schedule(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        entries: tuple[SchedulePlanEntry, ...],
+    ) -> None: ...
 
 
 def build_voice_graph(services: WorkflowServices):
@@ -79,6 +109,8 @@ def build_voice_graph(services: WorkflowServices):
 
     def call_menu(state: VoiceWorkflowState) -> dict[str, object]:
         result = services.calling.handle_menu_response(state.get("menu_response"))
+        if services.persistence is not None:
+            services.persistence.record_call(result)
         update: dict[str, object] = {"call_result": result}
         if result.next_step == CallingNextStep.HUMAN_HANDOFF:
             update.update(_handoff_update(
@@ -90,6 +122,8 @@ def build_voice_graph(services: WorkflowServices):
     def call_follow_up(state: VoiceWorkflowState) -> dict[str, object]:
         text = state.get("follow_up_text", "")
         result = services.calling.handle_follow_up_text(text)
+        if services.persistence is not None:
+            services.persistence.record_call(result)
         update: dict[str, object] = {"call_result": result, "detail_transcript": text}
         if result.next_step == CallingNextStep.HUMAN_HANDOFF:
             update.update(_handoff_update(
@@ -113,6 +147,13 @@ def build_voice_graph(services: WorkflowServices):
 
     def details(state: VoiceWorkflowState) -> dict[str, object]:
         result = services.details.process(state.get("detail_transcript", ""))
+        if services.persistence is not None:
+            services.persistence.record_details(
+                services.calling.interaction_id,
+                services.calling.customer_id,
+                state.get("active_visit_id", services.calling.visit_id),
+                result,
+            )
         update: dict[str, object] = {"detail_result": result}
         if result.next_step == DetailNextStep.HUMAN_HANDOFF:
             update.update(_handoff_update(
@@ -164,6 +205,13 @@ def build_voice_graph(services: WorkflowServices):
 
     def faq(state: VoiceWorkflowState) -> dict[str, object]:
         result = services.faq.answer(state.get("faq_question", ""))
+        if services.persistence is not None:
+            services.persistence.record_faq(
+                services.calling.interaction_id,
+                services.calling.customer_id,
+                services.calling.visit_id,
+                result,
+            )
         update: dict[str, object] = {"faq_result": result}
         if result.next_step != FaqNextStep.ANSWER:
             update.update(_handoff_update(
@@ -183,6 +231,12 @@ def build_voice_graph(services: WorkflowServices):
             slots=state["service_slots"],
             existing_assignments=state.get("existing_assignments", []),
         )
+        if services.persistence is not None:
+            services.persistence.record_schedule(
+                services.calling.interaction_id,
+                services.calling.customer_id,
+                result,
+            )
         update: dict[str, object] = {"schedule_result": result}
         handoff_entry = next(
             (entry for entry in result if entry.decision.handoff_required), None

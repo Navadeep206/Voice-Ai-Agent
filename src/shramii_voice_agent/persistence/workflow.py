@@ -1,0 +1,201 @@
+"""Persist workflow outcomes across PostgreSQL and MongoDB boundaries."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import UUID, uuid5
+
+from shramii_voice_agent.agents.calling import CallingAgentResult
+from shramii_voice_agent.agents.details import DetailAgentResult, DetailNextStep
+from shramii_voice_agent.agents.faq import FaqAgentResult, FaqNextStep
+from shramii_voice_agent.agents.scheduling import SchedulePlanEntry
+from shramii_voice_agent.domain.enums import (
+    DecisionAction,
+    HandoffReason,
+    InteractionEventType,
+    Urgency,
+)
+from shramii_voice_agent.domain.models import DecisionRecord, InteractionEventRecord
+from shramii_voice_agent.persistence.mongodb import MongoEventRepository
+from shramii_voice_agent.persistence.postgres import PostgresRepository
+
+
+class WorkflowPersistence:
+    """Write relational outcomes and validated audit events for each graph node."""
+
+    def __init__(self, postgres: PostgresRepository, mongo: MongoEventRepository) -> None:
+        self._postgres = postgres
+        self._mongo = mongo
+
+    def record_call(self, result: CallingAgentResult) -> None:
+        response = result.response
+        self._postgres.record_call_response(response)
+        event = InteractionEventRecord(
+            schema_version=1,
+            event_id=_event_id(response.interaction_id, f"call:{response.attempt_number}"),
+            interaction_id=response.interaction_id,
+            customer_id=response.customer_id,
+            visit_id=response.visit_id,
+            event_type=InteractionEventType.CALL_RESPONSE,
+            occurred_at=response.occurred_at,
+            transcript_text=result.transcript_text,
+            call_outcome=response.outcome,
+            selected_option=response.selected_option,
+        )
+        self._mongo.record_event(event)
+        if result.handoff_reason is not None:
+            self._record_handoff(
+                response.interaction_id,
+                response.customer_id,
+                response.visit_id,
+                f"call:{response.attempt_number}",
+                result.handoff_reason,
+                result.message,
+            )
+
+    def record_details(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        visit_id: UUID | None,
+        result: DetailAgentResult,
+    ) -> None:
+        if result.details is not None:
+            event = InteractionEventRecord(
+                schema_version=1,
+                event_id=_event_id(interaction_id, f"details:{visit_id}:{result.transcript_text}"),
+                interaction_id=interaction_id,
+                customer_id=customer_id,
+                visit_id=visit_id,
+                event_type=InteractionEventType.DETAIL_EXTRACTED,
+                occurred_at=datetime.now(timezone.utc),
+                transcript_text=result.transcript_text,
+                language=result.details.language,
+                extracted_details=result.details,
+            )
+            self._mongo.record_event(event)
+        elif result.next_step == DetailNextStep.HUMAN_HANDOFF:
+            self._record_handoff(
+                interaction_id,
+                customer_id,
+                visit_id,
+                f"details:{visit_id}:{result.transcript_text}",
+                result.handoff_reason or HandoffReason.UNCLEAR_DETAILS,
+                result.message,
+                transcript_text=result.transcript_text,
+                urgency=(
+                    Urgency.URGENT
+                    if result.handoff_reason == HandoffReason.URGENT_ISSUE
+                    else Urgency.ROUTINE
+                ),
+            )
+        else:
+            decision = DecisionRecord(
+                action=DecisionAction.NO_ACTION,
+                reason=result.message,
+            )
+            self._mongo.record_event(InteractionEventRecord(
+                schema_version=1,
+                event_id=_event_id(interaction_id, f"details:{visit_id}:{result.transcript_text}"),
+                interaction_id=interaction_id,
+                customer_id=customer_id,
+                visit_id=visit_id,
+                event_type=InteractionEventType.AGENT_DECISION,
+                occurred_at=datetime.now(timezone.utc),
+                transcript_text=result.transcript_text,
+                decision=decision,
+            ))
+
+    def record_faq(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        visit_id: UUID | None,
+        result: FaqAgentResult,
+    ) -> None:
+        self._mongo.record_event(InteractionEventRecord(
+            schema_version=1,
+            event_id=_event_id(interaction_id, f"faq:{result.question}:{result.next_step.value}"),
+            interaction_id=interaction_id,
+            customer_id=customer_id,
+            visit_id=visit_id,
+            event_type=InteractionEventType.FAQ_LOOKUP,
+            occurred_at=datetime.now(timezone.utc),
+            transcript_text=result.question,
+        ))
+        if result.next_step != FaqNextStep.ANSWER:
+            self._record_handoff(
+                interaction_id,
+                customer_id,
+                visit_id,
+                f"faq:{result.question}:{result.next_step.value}",
+                result.handoff_reason or HandoffReason.UNKNOWN_FAQ_ANSWER,
+                result.answer or "A team member will follow up about this question.",
+                transcript_text=result.question,
+            )
+
+    def record_schedule(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        entries: tuple[SchedulePlanEntry, ...],
+    ) -> None:
+        self._postgres.persist_schedule(entries)
+        for entry in entries:
+            decision = entry.decision
+            key = f"schedule:{entry.visit_id}:{decision.action.value}"
+            self._mongo.record_event(InteractionEventRecord(
+                schema_version=1,
+                event_id=_event_id(interaction_id, key),
+                interaction_id=interaction_id,
+                customer_id=customer_id,
+                visit_id=entry.visit_id,
+                event_type=InteractionEventType.AGENT_DECISION,
+                occurred_at=datetime.now(timezone.utc),
+                decision=decision,
+            ))
+            if decision.handoff_required:
+                self._record_handoff(
+                    interaction_id,
+                    customer_id,
+                    entry.visit_id,
+                    key,
+                    decision.handoff_reason or HandoffReason.TECHNICAL_FAILURE,
+                    decision.reason,
+                    urgency=decision.urgency,
+                )
+
+    def _record_handoff(
+        self,
+        interaction_id: UUID,
+        customer_id: UUID,
+        visit_id: UUID | None,
+        key: str,
+        reason: HandoffReason,
+        message: str,
+        *,
+        transcript_text: str | None = None,
+        urgency: Urgency = Urgency.ROUTINE,
+    ) -> None:
+        decision = DecisionRecord(
+            action=DecisionAction.HUMAN_HANDOFF,
+            reason=message[:240].replace("\n", " ").replace("\r", " "),
+            handoff_required=True,
+            handoff_reason=reason,
+            urgency=urgency,
+        )
+        self._mongo.record_event(InteractionEventRecord(
+            schema_version=1,
+            event_id=_event_id(interaction_id, f"handoff:{key}"),
+            interaction_id=interaction_id,
+            customer_id=customer_id,
+            visit_id=visit_id,
+            event_type=InteractionEventType.HUMAN_HANDOFF,
+            occurred_at=datetime.now(timezone.utc),
+            transcript_text=transcript_text,
+            decision=decision,
+        ))
+
+
+def _event_id(interaction_id: UUID, key: str) -> UUID:
+    return uuid5(interaction_id, key)

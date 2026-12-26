@@ -1,0 +1,143 @@
+"""PostgreSQL writes and schedule reads for the relational source of truth."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import psycopg
+from psycopg.rows import dict_row
+
+from shramii_voice_agent.agents.scheduling import SchedulePlanEntry
+from shramii_voice_agent.domain.enums import CallOutcome
+from shramii_voice_agent.domain.models import CallResponseRecord
+
+
+class PostgresRepository:
+    """Persist call outcomes and assignments using short transactions."""
+
+    def __init__(self, dsn: str) -> None:
+        if not dsn.strip():
+            raise ValueError("PostgreSQL DSN cannot be blank")
+        self._dsn = dsn.strip()
+
+    def ping(self) -> None:
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute("SELECT 1")
+
+    def record_call_response(self, response: CallResponseRecord) -> None:
+        """Insert one call attempt idempotently and persist opt-out state."""
+        with psycopg.connect(self._dsn) as connection:
+            connection.execute(
+                """
+                INSERT INTO call_responses (
+                    response_id, interaction_id, customer_id, visit_id,
+                    attempt_number, outcome, selected_option, occurred_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (interaction_id, attempt_number) DO NOTHING
+                """,
+                (
+                    response.response_id,
+                    response.interaction_id,
+                    response.customer_id,
+                    response.visit_id,
+                    response.attempt_number,
+                    response.outcome.value,
+                    response.selected_option,
+                    response.occurred_at,
+                ),
+            )
+            existing = connection.execute(
+                """
+                SELECT customer_id, visit_id, outcome, selected_option
+                FROM call_responses
+                WHERE interaction_id = %s AND attempt_number = %s
+                """,
+                (response.interaction_id, response.attempt_number),
+            ).fetchone()
+            expected = (
+                response.customer_id,
+                response.visit_id,
+                response.outcome.value,
+                response.selected_option,
+            )
+            if existing != expected:
+                raise ValueError("call attempt key already exists with different response data")
+            if response.outcome == CallOutcome.DO_NOT_CALL:
+                connection.execute(
+                    "UPDATE customers SET do_not_call = TRUE WHERE customer_id = %s",
+                    (response.customer_id,),
+                )
+
+    def persist_schedule(self, entries: tuple[SchedulePlanEntry, ...]) -> None:
+        """Commit assignments atomically; database constraints reject conflicts."""
+        with psycopg.connect(self._dsn) as connection:
+            for entry in entries:
+                assignment = entry.assignment
+                if assignment is None:
+                    continue
+                connection.execute(
+                    """
+                    INSERT INTO schedule_assignments (
+                        assignment_id, visit_id, service_slot_id, service_date, status
+                    ) VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (visit_id) WHERE status = 'booked' DO NOTHING
+                    """,
+                    (
+                        assignment.assignment_id,
+                        assignment.visit_id,
+                        assignment.service_slot_id,
+                        assignment.service_date,
+                        assignment.status.value,
+                    ),
+                )
+                existing = connection.execute(
+                    """
+                    SELECT service_slot_id, service_date
+                    FROM schedule_assignments
+                    WHERE visit_id = %s AND status = 'booked'
+                    """,
+                    (assignment.visit_id,),
+                ).fetchone()
+                expected = (assignment.service_slot_id, assignment.service_date)
+                if existing != expected:
+                    raise ValueError("visit already has a different active schedule assignment")
+                if entry.waiting_entry_id is not None:
+                    waiting = connection.execute(
+                        """
+                        UPDATE waiting_list_entries
+                        SET status = 'booked'
+                        WHERE waiting_entry_id = %s AND service_date = %s
+                          AND status IN ('waiting', 'offered', 'booked')
+                        RETURNING waiting_entry_id
+                        """,
+                        (entry.waiting_entry_id, assignment.service_date),
+                    ).fetchone()
+                    if waiting is None:
+                        raise ValueError("wait-list entry is missing, withdrawn, or for another date")
+
+    def list_schedule_by_technician(self, service_date: date) -> list[dict[str, object]]:
+        """Return active bookings for one service date, grouped by technician."""
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    t.technician_id,
+                    t.display_name AS technician,
+                    s.service_date,
+                    s.slot_code,
+                    s.starts_at,
+                    s.ends_at,
+                    v.visit_id,
+                    c.display_name AS customer,
+                    v.appliance_type
+                FROM schedule_assignments AS a
+                JOIN service_slots AS s ON s.service_slot_id = a.service_slot_id
+                JOIN technicians AS t ON t.technician_id = s.technician_id
+                JOIN visits AS v ON v.visit_id = a.visit_id
+                JOIN customers AS c ON c.customer_id = v.customer_id
+                WHERE a.service_date = %s AND a.status = 'booked'
+                ORDER BY t.display_name, s.starts_at
+                """,
+                (service_date,),
+            ).fetchall()
+        return list(rows)
