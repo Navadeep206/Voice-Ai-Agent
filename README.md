@@ -92,7 +92,9 @@ knowledge files, and routes eligible call responses through LangGraph. Add a
 Gemini API key to enable transcript detail extraction; without it, the detail
 agent records a safe handoff instead of inventing fields. To persist results,
 apply the database schemas and demo seed first, configure the database
-environment variables, then run `shramii-demo --persist`. The optional
+environment variables, then run `shramii-demo --persist`. The CLI uses the
+seeded synthetic customer and visit and checks the PostgreSQL do-not-call flag
+before starting. The optional
 `scripts/create_langsmith_traces.py` script creates two synthetic traces and
 requires `LANGSMITH_TRACING=true` plus a LangSmith API key.
 

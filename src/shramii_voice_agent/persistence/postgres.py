@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from uuid import UUID
 
 import psycopg
 from psycopg.rows import dict_row
@@ -23,6 +24,17 @@ class PostgresRepository:
     def ping(self) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute("SELECT 1")
+
+    def is_do_not_call(self, customer_id: UUID) -> bool:
+        """Read the suppression flag; unknown customers fail closed."""
+        with psycopg.connect(self._dsn) as connection:
+            row = connection.execute(
+                "SELECT do_not_call FROM customers WHERE customer_id = %s",
+                (customer_id,),
+            ).fetchone()
+        if row is None:
+            raise ValueError("customer is missing from PostgreSQL; refusing automated call")
+        return bool(row[0])
 
     def record_call_response(self, response: CallResponseRecord) -> None:
         """Insert one call attempt idempotently and persist opt-out state."""

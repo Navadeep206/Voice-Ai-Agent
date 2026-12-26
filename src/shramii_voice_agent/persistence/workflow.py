@@ -27,6 +27,10 @@ class WorkflowPersistence:
         self._postgres = postgres
         self._mongo = mongo
 
+    def is_do_not_call(self, customer_id: UUID) -> bool:
+        """Return the durable opt-out state before a new automated interaction."""
+        return self._postgres.is_do_not_call(customer_id)
+
     def record_call(self, result: CallingAgentResult) -> None:
         response = result.response
         self._postgres.record_call_response(response)

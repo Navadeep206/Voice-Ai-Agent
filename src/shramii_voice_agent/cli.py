@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from shramii_voice_agent.agents.calling import CALL_MENU, CallingAgent
 from shramii_voice_agent.agents.details import DetailAgent
@@ -76,23 +76,25 @@ def main() -> int:
     args = parser.parse_args()
 
     interaction_id = uuid4()
-    customer_id = uuid4()
-    visit_id = uuid4()
+    customer_id = UUID("10000000-0000-4000-8000-000000000001")
+    visit_id = UUID("30000000-0000-4000-8000-000000000001")
     persistence = create_workflow_persistence() if args.persist else None
-    services = WorkflowServices(
-        calling=CallingAgent(
-            interaction_id=interaction_id,
-            customer_id=customer_id,
-            visit_id=visit_id,
-        ),
-        details=_detail_agent(),
-        faq=FaqAgent(_knowledge_index()),
-        scheduler=SchedulePlanner(),
-        persistence=persistence,
-    )
-    graph = build_voice_graph(services)
-
     try:
+        if persistence is not None and persistence.is_do_not_call(customer_id):
+            print("This synthetic customer opted out; no automated interaction was started.")
+            return 0
+        services = WorkflowServices(
+            calling=CallingAgent(
+                interaction_id=interaction_id,
+                customer_id=customer_id,
+                visit_id=visit_id,
+            ),
+            details=_detail_agent(),
+            faq=FaqAgent(_knowledge_index()),
+            scheduler=SchedulePlanner(),
+            persistence=persistence,
+        )
+        graph = build_voice_graph(services)
         print("Shramii appliance visit text simulation (synthetic IDs; no real calls).")
         print("1 confirm, 2 cancel, 3 reschedule, 4 ask a FAQ, or type stop to opt out.")
         print("Type /no-answer to record an unanswered call.")
