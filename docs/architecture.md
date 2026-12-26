@@ -9,6 +9,7 @@ Describe the boundaries and data flow for the Shramii Voice AI Agent before impl
 - **Language and interface:** Python 3.11 or newer, with a local command-line text simulation as the demo entry point. The simulation accepts a typed response or transcript and does not place phone calls.
 - **Workflow:** LangGraph owns workflow state, node transitions, and conditional routing. It does not own database query details or customer-facing prompt text.
 - **Agent logic:** Keep calling, detail extraction, scheduling decisions, and FAQ retrieval in focused modules. LangChain is the model/prompt/structured-output boundary for model-backed behavior.
+- **Data contracts:** Use Pydantic 2 at the domain boundaries to validate agent input/output and serialize the shared JSON shapes.
 - **Model boundary:** Keep LangChain model construction and structured-output adapters in `llm/`; agent modules own task-specific decisions and call that boundary.
 - **Data:** PostgreSQL is the source of truth for customers, visits, technicians, waiting-list entries, responses, and schedule assignments. MongoDB stores flexible transcripts, extracted payloads, and decision/handoff records.
 - **External services:** Put language-model and database access behind configuration and adapter boundaries. Mock mode remains available for deterministic local demonstrations; provider credentials never live in source control.
@@ -75,10 +76,13 @@ The graph coordinates one interaction at a time. Each run carries a stable inter
 │   └── shramii_voice_agent/
 │       ├── agents/
 │       ├── domain/
+│       │   ├── enums.py
+│       │   └── models.py
 │       ├── graph/
 │       ├── knowledge/
 │       ├── llm/
 │       ├── persistence/
+│       │   └── schema/
 │       ├── simulation/
 │       ├── cli.py
 │       └── config.py
