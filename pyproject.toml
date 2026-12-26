@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Mock-data voice agent workflow for confirming appliance repair visits"
 requires-python = ">=3.11"
 dependencies = [
+    "langchain>=1,<2",
+    "langchain-openai>=1,<2",
     "langgraph>=1,<2",
     "pydantic>=2,<3",
 ]
