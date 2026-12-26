@@ -56,12 +56,17 @@ The preferred slot is only a customer preference at this boundary. A later sched
 - `call_responses`: one row per attempt, including no answer and invalid input.
 - `schedule_assignments`: assignment history with booked/cancelled status.
 
-`persistence/postgres.py` writes call responses idempotently, persists schedule
-assignments inside a transaction, and exposes the schedule-by-technician query.
-The database's foreign keys and partial unique indexes remain the final guard
-against unknown visits, date mismatches, duplicate active bookings, and slot
-conflicts. `persistence/workflow.py` calls this adapter from graph nodes when
-the optional persistence service is configured.
+`persistence/postgres.py` writes call responses idempotently, synchronizes
+confirmed/cancelled/reschedule visit status, releases active assignments when
+a customer cancels or asks to reschedule, persists new schedule assignments
+inside a transaction, and exposes the schedule-by-technician query. A duplicate
+call-attempt retry verifies the original payload and skips state transitions,
+so replaying an older attempt cannot undo a later outcome. The database's
+foreign keys and partial unique indexes remain the final guard against unknown
+visits, customer/visit mismatches, date mismatches, duplicate active bookings,
+and slot conflicts.
+`persistence/workflow.py` calls this adapter from graph nodes when the optional
+persistence service is configured.
 
 Two partial unique indexes protect active bookings: one active visit per technician slot and one active slot per visit. Cancelled rows remain as history and release the slot. `call_responses` also has a unique `(interaction_id, attempt_number)` key so retrying the same recorded attempt cannot create a duplicate row.
 

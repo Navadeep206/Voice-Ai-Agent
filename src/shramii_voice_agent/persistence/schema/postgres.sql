@@ -26,7 +26,8 @@ CREATE TABLE visits (
     )),
     appliance_type TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (visit_id, service_date)
+    UNIQUE (visit_id, service_date),
+    UNIQUE (visit_id, customer_id)
 );
 
 CREATE TABLE waiting_list_entries (
@@ -66,7 +67,7 @@ CREATE TABLE call_responses (
     response_id UUID PRIMARY KEY,
     interaction_id UUID NOT NULL,
     customer_id UUID NOT NULL REFERENCES customers(customer_id),
-    visit_id UUID REFERENCES visits(visit_id),
+    visit_id UUID,
     attempt_number INTEGER NOT NULL CHECK (attempt_number > 0),
     outcome TEXT NOT NULL CHECK (outcome IN (
         'confirmed', 'cancelled', 'reschedule_requested', 'no_answer',
@@ -81,6 +82,8 @@ CREATE TABLE call_responses (
         (outcome NOT IN ('confirmed', 'cancelled', 'reschedule_requested')
             AND selected_option IS NULL)
     ),
+    FOREIGN KEY (visit_id, customer_id)
+        REFERENCES visits (visit_id, customer_id),
     UNIQUE (interaction_id, attempt_number)
 );
 

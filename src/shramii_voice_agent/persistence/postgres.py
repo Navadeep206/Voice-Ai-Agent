@@ -27,13 +27,14 @@ class PostgresRepository:
     def record_call_response(self, response: CallResponseRecord) -> None:
         """Insert one call attempt idempotently and persist opt-out state."""
         with psycopg.connect(self._dsn) as connection:
-            connection.execute(
+            inserted = connection.execute(
                 """
                 INSERT INTO call_responses (
                     response_id, interaction_id, customer_id, visit_id,
                     attempt_number, outcome, selected_option, occurred_at
                 ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (interaction_id, attempt_number) DO NOTHING
+                RETURNING response_id
                 """,
                 (
                     response.response_id,
@@ -46,27 +47,53 @@ class PostgresRepository:
                     response.occurred_at,
                 ),
             )
-            existing = connection.execute(
-                """
-                SELECT customer_id, visit_id, outcome, selected_option
-                FROM call_responses
-                WHERE interaction_id = %s AND attempt_number = %s
-                """,
-                (response.interaction_id, response.attempt_number),
-            ).fetchone()
-            expected = (
-                response.customer_id,
-                response.visit_id,
-                response.outcome.value,
-                response.selected_option,
-            )
-            if existing != expected:
-                raise ValueError("call attempt key already exists with different response data")
+            if inserted is None:
+                existing = connection.execute(
+                    """
+                    SELECT customer_id, visit_id, outcome, selected_option
+                    FROM call_responses
+                    WHERE interaction_id = %s AND attempt_number = %s
+                    """,
+                    (response.interaction_id, response.attempt_number),
+                ).fetchone()
+                expected = (
+                    response.customer_id,
+                    response.visit_id,
+                    response.outcome.value,
+                    response.selected_option,
+                )
+                if existing != expected:
+                    raise ValueError("call attempt key already exists with different response data")
+                return
+
             if response.outcome == CallOutcome.DO_NOT_CALL:
                 connection.execute(
                     "UPDATE customers SET do_not_call = TRUE WHERE customer_id = %s",
                     (response.customer_id,),
                 )
+            elif response.visit_id is not None:
+                visit_status = {
+                    CallOutcome.CONFIRMED: "confirmed",
+                    CallOutcome.CANCELLED: "cancelled",
+                    CallOutcome.RESCHEDULE_REQUESTED: "reschedule_requested",
+                }.get(response.outcome)
+                if visit_status is not None:
+                    connection.execute(
+                        "UPDATE visits SET status = %s WHERE visit_id = %s",
+                        (visit_status, response.visit_id),
+                    )
+                    if response.outcome in {
+                        CallOutcome.CANCELLED,
+                        CallOutcome.RESCHEDULE_REQUESTED,
+                    }:
+                        connection.execute(
+                            """
+                            UPDATE schedule_assignments
+                            SET status = 'cancelled'
+                            WHERE visit_id = %s AND status = 'booked'
+                            """,
+                            (response.visit_id,),
+                        )
 
     def persist_schedule(self, entries: tuple[SchedulePlanEntry, ...]) -> None:
         """Commit assignments atomically; database constraints reject conflicts."""
@@ -101,6 +128,10 @@ class PostgresRepository:
                 expected = (assignment.service_slot_id, assignment.service_date)
                 if existing != expected:
                     raise ValueError("visit already has a different active schedule assignment")
+                connection.execute(
+                    "UPDATE visits SET status = 'scheduled' WHERE visit_id = %s",
+                    (assignment.visit_id,),
+                )
                 if entry.waiting_entry_id is not None:
                     waiting = connection.execute(
                         """
