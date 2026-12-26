@@ -54,6 +54,10 @@ psql "$POSTGRES_DSN" -f src/shramii_voice_agent/persistence/schema/demo_seed.sql
 mongosh "$MONGODB_URI" src/shramii_voice_agent/persistence/schema/mongo.js
 ```
 
+The MongoDB URI should name the same database as `MONGODB_DATABASE`; the
+example URI targets `/shramii`, matching the configured database. For hosted
+MongoDB, include the intended database in the URI path as well.
+
 The synthetic PostgreSQL seed is repeatable and creates 10 customers and
 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting
 list entries for 2027-01-05. These fixed records make scheduling examples
