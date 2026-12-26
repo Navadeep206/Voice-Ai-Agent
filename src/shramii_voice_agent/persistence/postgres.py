@@ -58,7 +58,7 @@ class PostgresRepository:
                     response.selected_option,
                     response.occurred_at,
                 ),
-            )
+            ).fetchone()
             if inserted is None:
                 existing = connection.execute(
                     """

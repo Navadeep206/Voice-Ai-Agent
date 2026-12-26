@@ -136,12 +136,11 @@ def build_voice_graph(services: WorkflowServices):
         result = state["call_result"]
         if result.next_step == CallingNextStep.HUMAN_HANDOFF:
             return "handoff"
+        # Only a menu response may enter detail extraction. A follow-up
+        # correction can also have a confirmed/reschedule outcome, but the
+        # calling agent has already ended that turn and must not be re-read as
+        # appliance repair details.
         if result.next_step == CallingNextStep.COLLECT_DETAILS and state.get("detail_transcript"):
-            return "details"
-        if (
-            result.response.outcome.value in {"confirmed", "reschedule_requested"}
-            and state.get("detail_transcript")
-        ):
             return "details"
         return "end"
 
