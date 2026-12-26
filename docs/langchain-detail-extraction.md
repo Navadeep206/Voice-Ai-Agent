@@ -2,25 +2,25 @@
 
 ## Adapter flow
 
-`OpenAIModelConfig` reads `SHRAMII_OPENAI_MODEL` and `OPENAI_API_KEY` only when
-the optional provider adapter is constructed. `create_openai_detail_extractor`
-builds the provider model. `LangChainDetailExtractor` combines a task prompt
-with the model's Pydantic structured-output method and validates the result as
-`ExtractedVisitDetails`. The existing `DetailAgent` then applies uncertainty,
-confidence, and urgent-case routing.
+`GeminiModelConfig` reads `SHRAMII_GEMINI_MODEL` and `GEMINI_API_KEY` only when
+the optional provider adapter is constructed. `create_gemini_detail_extractor`
+builds the Gemini chat model. `LangChainDetailExtractor` combines the task
+prompt with the model's Pydantic structured-output method and validates the
+result as `ExtractedVisitDetails`. The existing `DetailAgent` then applies
+uncertainty, confidence, and urgent-case routing.
 
 The prompt treats the transcript as data, requires exact stated slot codes,
-represents missing/ambiguous fields as uncertain, and forbids invented details.
-Provider and schema errors bubble to `DetailAgent`, which returns a typed
-technical handoff. The provider adapter uses one bounded retry and a 30-second
-timeout.
+represents missing or ambiguous fields as uncertain, and forbids invented
+details. Provider and schema errors bubble to `DetailAgent`, which returns a
+typed technical handoff. The provider adapter uses one bounded retry and a
+30-second timeout.
 
-## Configuration and cost
+## Configuration
 
-Copy `.env.example` to a local `.env`, fill the two values, then export them
-from the shell (or export them directly). `.env` is ignored by Git. The project
-does not load `.env` automatically; configuration is explicit through
-`OpenAIModelConfig.from_environment()`.
+Get a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+Set `GEMINI_API_KEY` and `SHRAMII_GEMINI_MODEL` in the local `.env` file. The
+checked-in `.env.example` uses `gemini-2.5-flash` as the example model. The
+project does not load `.env` automatically; export it before running commands:
 
 ```bash
 set -a
@@ -28,17 +28,18 @@ source .env
 set +a
 ```
 
-The LangChain/OpenAI adapter is optional. Calling this adapter sends transcript
-text to the configured model provider and may incur provider usage charges.
-
 ## Use
 
 ```python
 from shramii_voice_agent.agents.details import DetailAgent
-from shramii_voice_agent.llm.config import OpenAIModelConfig
-from shramii_voice_agent.llm.openai import create_openai_detail_extractor
+from shramii_voice_agent.llm.config import GeminiModelConfig
+from shramii_voice_agent.llm.gemini import create_gemini_detail_extractor
 
-extractor = create_openai_detail_extractor(OpenAIModelConfig.from_environment())
+extractor = create_gemini_detail_extractor(GeminiModelConfig.from_environment())
 agent = DetailAgent(extractor)
 result = agent.process("The washing machine is leaking. I am near City Market. Slot M2 works.")
 ```
+
+The optional adapter sends transcript text to Google Gemini and may incur
+provider usage charges. Keep API keys in the ignored local `.env` file and do
+not include real customer information in LangSmith traces.

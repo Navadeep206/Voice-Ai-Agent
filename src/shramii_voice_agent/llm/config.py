@@ -1,4 +1,4 @@
-"""Validated environment configuration for the optional OpenAI model adapter."""
+"""Validated environment configuration for the optional Gemini model adapter."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True, slots=True)
-class OpenAIModelConfig:
+class GeminiModelConfig:
     model_name: str
     api_key: str = field(repr=False)
 
@@ -22,19 +22,19 @@ class OpenAIModelConfig:
         object.__setattr__(self, "api_key", api_key)
 
     @classmethod
-    def from_environment(cls) -> OpenAIModelConfig:
+    def from_environment(cls) -> GeminiModelConfig:
         """Load explicit values without reading or printing local secret files."""
-        model_name = os.environ.get("SHRAMII_OPENAI_MODEL", "").strip()
-        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        model_name = os.environ.get("SHRAMII_GEMINI_MODEL", "").strip()
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
         missing = [
             name for name, value in (
-                ("SHRAMII_OPENAI_MODEL", model_name),
-                ("OPENAI_API_KEY", api_key),
+                ("SHRAMII_GEMINI_MODEL", model_name),
+                ("GEMINI_API_KEY", api_key),
             ) if not value
         ]
         if missing:
             raise ValueError(
-                "Optional OpenAI extraction needs these environment variables: "
+                "Optional Gemini extraction needs these environment variables: "
                 + ", ".join(missing)
             )
         return cls(model_name=model_name, api_key=api_key)
