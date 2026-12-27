@@ -44,6 +44,7 @@ class VoiceWorkflowState(TypedDict, total=False):
     detail_result: DetailAgentResult
     faq_result: FaqAgentResult
     schedule_result: tuple[SchedulePlanEntry, ...]
+    schedule_handoffs: list[SchedulePlanEntry]
     handoff_reason: HandoffReason
     handoff_message: str
 
@@ -289,10 +290,10 @@ def build_voice_graph(services: WorkflowServices):
                 result,
             )
         update: dict[str, object] = {"schedule_result": result}
-        handoff_entry = next(
-            (entry for entry in result if entry.decision.handoff_required), None
-        )
-        if handoff_entry is not None:
+        handoff_entries = [entry for entry in result if entry.decision.handoff_required]
+        if handoff_entries:
+            update["schedule_handoffs"] = handoff_entries
+            handoff_entry = handoff_entries[0]
             update.update(_handoff_update(
                 handoff_entry.decision.handoff_reason or HandoffReason.SLOT_UNAVAILABLE,
                 handoff_entry.decision.reason,
@@ -300,9 +301,7 @@ def build_voice_graph(services: WorkflowServices):
         return update
 
     def schedule_route(state: VoiceWorkflowState) -> str:
-        return "handoff" if any(
-            entry.decision.handoff_required for entry in state["schedule_result"]
-        ) else "end"
+        return "handoff" if state.get("schedule_handoffs") else "end"
 
     def handoff(state: VoiceWorkflowState) -> dict[str, object]:
         return {

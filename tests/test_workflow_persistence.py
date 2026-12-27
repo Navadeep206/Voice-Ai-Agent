@@ -4,7 +4,9 @@ from uuid import UUID
 
 from shramii_voice_agent.agents.calling import CallingAgent
 from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
-from shramii_voice_agent.domain.enums import InteractionEventType
+from shramii_voice_agent.agents.details import DetailAgentResult, DetailNextStep
+from shramii_voice_agent.domain.enums import DetailField, InteractionEventType
+from shramii_voice_agent.domain.models import ExtractedVisitDetails
 from shramii_voice_agent.persistence.workflow import WorkflowPersistence
 
 
@@ -29,6 +31,27 @@ class _MongoRecorder:
 
 
 class WorkflowPersistenceTests(unittest.TestCase):
+    def test_repeated_detail_transcript_gets_distinct_event_ids(self) -> None:
+        details = ExtractedVisitDetails.model_validate({
+            "language": "en", "appliance_problem": "fridge leak",
+            "address_landmark": "Lotus Park", "preferred_slot_code": "morning-1",
+            "confidence": 0.8, "uncertain_fields": [DetailField.PREFERRED_SLOT_CODE],
+        })
+        result = DetailAgentResult(
+            transcript_text="same clarification", details=details,
+            next_step=DetailNextStep.ASK_CLARIFICATION,
+            message="Could you clarify which time you prefer?",
+        )
+        mongo = _MongoRecorder()
+        persistence = WorkflowPersistence(_PostgresRecorder(), mongo)
+        interaction_id = UUID("90000000-0000-4000-8000-000000000001")
+        customer_id = UUID("10000000-0000-4000-8000-000000000001")
+
+        persistence.record_details(interaction_id, customer_id, None, result)
+        persistence.record_details(interaction_id, customer_id, None, result)
+
+        self.assertEqual(len(mongo.events), 2)
+        self.assertNotEqual(mongo.events[0].event_id, mongo.events[1].event_id)
     def test_repeated_invalid_call_writes_one_handoff_event(self) -> None:
         caller = CallingAgent(
             interaction_id=UUID("90000000-0000-4000-8000-000000000001"),

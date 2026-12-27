@@ -36,6 +36,9 @@ class LocalKnowledgeIndex:
         "a", "an", "and", "are", "can", "do", "does", "for", "how", "i",
         "in", "is", "it", "me", "my", "of", "the", "to", "what", "when",
         "where", "who", "will", "with", "you", "your",
+        "क्या", "मैं", "मेरा", "मेरी", "मेरे", "अपनी", "अपना", "है", "हैं",
+        "हूँ", "हो", "कर", "करूँ", "सकता", "सकती", "सकते", "कब", "कौन",
+        "सा", "से", "में", "का", "की", "के", "लिए", "बताएं", "बताइए",
     }
     _SYNONYMS = {
         "amount": "price", "charges": "price", "cost": "price", "costs": "price",
@@ -47,6 +50,13 @@ class LocalKnowledgeIndex:
         "slots": "slot", "time": "slot", "times": "slot",
         "reschedule": "reschedule", "rescheduling": "reschedule", "cancel": "cancel",
         "cancellation": "cancel",
+        "कीमत": "price", "दाम": "price", "मूल्य": "price", "शुल्क": "price",
+        "चार्ज": "price", "अपॉइंटमेंट": "visit", "मुलाकात": "visit",
+        "विज़िट": "visit", "विजिट": "visit", "सेवा": "service",
+        "मरम्मत": "service", "समय": "slot", "उपलब्ध": "slot",
+        "रद्द": "cancel", "कैंसिल": "cancel", "निरस्त": "cancel",
+        "बदलें": "reschedule", "बदलना": "reschedule", "बदलवाना": "reschedule",
+        "बदल": "reschedule", "रीशेड्यूल": "reschedule",
     }
 
     def __init__(self, chunks: list[KnowledgeChunk]) -> None:

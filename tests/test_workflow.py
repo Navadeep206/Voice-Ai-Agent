@@ -40,6 +40,27 @@ def _services(extractor: _Extractor) -> WorkflowServices:
 
 
 class WorkflowRoutingTests(unittest.TestCase):
+    def test_schedule_state_exposes_every_batch_handoff(self) -> None:
+        first = UUID("30000000-0000-4000-8000-000000000001")
+        second = UUID("30000000-0000-4000-8000-000000000002")
+        graph = build_voice_graph(_services(_Extractor()))
+
+        result = graph.invoke({
+            "operation": "schedule",
+            "service_date": date(2027, 1, 5),
+            "schedule_requests": [
+                ScheduleRequest(first, date(2027, 1, 5)),
+                ScheduleRequest(second, date(2027, 1, 5)),
+            ],
+            "service_slots": [],
+        })
+
+        self.assertEqual(len(result["schedule_handoffs"]), 2)
+        self.assertEqual(
+            {entry.visit_id for entry in result["schedule_handoffs"]},
+            {first, second},
+        )
+
     def test_call_follow_up_reschedule_does_not_fall_through_to_details(self) -> None:
         extractor = _Extractor()
         services = _services(extractor)

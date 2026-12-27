@@ -172,6 +172,16 @@ class PostgresRepository:
             for entry in entries:
                 assignment = entry.assignment
                 if assignment is None:
+                    if entry.decision.handoff_required:
+                        connection.execute(
+                            "UPDATE schedule_assignments SET status = 'cancelled' "
+                            "WHERE visit_id = %s AND status = 'booked'",
+                            (entry.visit_id,),
+                        )
+                        connection.execute(
+                            "UPDATE visits SET status = 'needs_human' WHERE visit_id = %s",
+                            (entry.visit_id,),
+                        )
                     continue
                 connection.execute(
                     """

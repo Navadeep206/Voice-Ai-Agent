@@ -30,6 +30,12 @@ class CallingAgentTests(unittest.TestCase):
         result = caller.handle_follow_up_text("Actually, I will not be home.")
         self.assertEqual(result.response.outcome, CallOutcome.RESCHEDULE_REQUESTED)
 
+    def test_hindi_follow_up_correction_requests_reschedule(self) -> None:
+        caller = _caller()
+        caller.handle_menu_response("1")
+        result = caller.handle_follow_up_text("मैं घर पर नहीं रहूँगा")
+        self.assertEqual(result.response.outcome, CallOutcome.RESCHEDULE_REQUESTED)
+
     def test_stop_contact_sets_suppression(self) -> None:
         caller = _caller()
         result = caller.handle_menu_response("Do not call me again")

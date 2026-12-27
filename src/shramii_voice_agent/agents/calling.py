@@ -262,7 +262,7 @@ class CallingAgent:
 
     @staticmethod
     def _expresses_cancel(text: str) -> bool:
-        return bool(re.search(r"\b(cancel|cancellation|call it off)\b", text))
+        return bool(re.search(r"\b(cancel|cancellation|call it off)\b|रद्द|कैंसिल|निरस्त", text))
 
     @staticmethod
     def _expresses_reschedule(text: str) -> bool:
@@ -271,6 +271,7 @@ class CallingAgent:
                 r"\b(reschedul\w*|not be home|won't be home|will not be home|can't make it|cannot make it)\b",
                 text,
             )
+            or re.search(r"घर\s+पर\s+नहीं\s+रह(?:ूँगा|ूंगा|ूँगी|ूंगी|ेंगे|ेगा|ेगी)|समय\s+बदल|रीशेड्यूल", text)
         )
 
     def _require_state(self, expected: _SessionState) -> None:

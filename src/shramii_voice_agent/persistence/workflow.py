@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from uuid import UUID, uuid5
+from typing import Callable
+from uuid import UUID, uuid4, uuid5
 
 from shramii_voice_agent.agents.calling import CallingAgentResult
 from shramii_voice_agent.agents.details import DetailAgentResult, DetailNextStep
@@ -24,9 +25,16 @@ from shramii_voice_agent.safety import redact_pii
 class WorkflowPersistence:
     """Write relational outcomes and validated audit events for each graph node."""
 
-    def __init__(self, postgres: PostgresRepository, mongo: MongoEventRepository) -> None:
+    def __init__(
+        self,
+        postgres: PostgresRepository,
+        mongo: MongoEventRepository,
+        *,
+        event_id_factory: Callable[[], UUID] = uuid4,
+    ) -> None:
         self._postgres = postgres
         self._mongo = mongo
+        self._event_id_factory = event_id_factory
 
     def is_do_not_call(self, customer_id: UUID) -> bool:
         """Return the durable opt-out state before a new automated interaction."""
@@ -74,10 +82,11 @@ class WorkflowPersistence:
         visit_id: UUID | None,
         result: DetailAgentResult,
     ) -> None:
+        detail_event_id = self._event_id_factory()
         if result.details is not None:
             event = InteractionEventRecord(
                 schema_version=1,
-                event_id=_event_id(interaction_id, f"details:{visit_id}:{redact_pii(result.transcript_text)}"),
+                event_id=detail_event_id,
                 interaction_id=interaction_id,
                 customer_id=customer_id,
                 visit_id=visit_id,
@@ -93,7 +102,7 @@ class WorkflowPersistence:
                 interaction_id,
                 customer_id,
                 visit_id,
-                f"details:{visit_id}:{redact_pii(result.transcript_text)}",
+                f"details:{detail_event_id}",
                 result.handoff_reason or HandoffReason.UNCLEAR_DETAILS,
                 result.message,
                 transcript_text=redact_pii(result.transcript_text),
@@ -110,7 +119,7 @@ class WorkflowPersistence:
             )
             self._mongo.record_event(InteractionEventRecord(
                 schema_version=1,
-                event_id=_event_id(interaction_id, f"details:{visit_id}:{redact_pii(result.transcript_text)}"),
+                event_id=detail_event_id,
                 interaction_id=interaction_id,
                 customer_id=customer_id,
                 visit_id=visit_id,

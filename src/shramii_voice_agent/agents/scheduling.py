@@ -255,6 +255,11 @@ class SchedulePlanner:
         available: list[ServiceSlotRecord],
     ) -> ServiceSlotRecord | None:
         if request.waiting_entry_id is not None:
+            if request.preferred_slot_code is not None:
+                return next(
+                    (slot for slot in available if slot.slot_code == request.preferred_slot_code),
+                    None,
+                )
             return available[0] if available else None
         if request.preferred_slot_code is None:
             return None

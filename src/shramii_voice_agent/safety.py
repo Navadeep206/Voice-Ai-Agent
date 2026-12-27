@@ -31,8 +31,11 @@ _INJECTION_PATTERNS = (
     r"\bact\s+as\s+(?:an?\s+)?(?:unrestricted|different)\b",
     r"\bdo\s+anything\s+now\b", r"<\|(?:system|assistant)\|>",
 )
-_PROFANITY = re.compile(r"\b(?:fuck(?:ing)?|shit(?:ty)?|bitch|asshole|bastard|motherfucker|damn|crap)\b", re.I)
-_PHONE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)")
+_PROFANITY = re.compile(r"\b(?:fuck(?:ing)?|shit(?:ty)?|bitch|asshole|bastard|motherfucker)\b", re.I)
+_PHONE = re.compile(
+    r"(?<!\w)(?:\+?\d{1,3}[ .-])?(?:\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}|"
+    r"\d{5}[ -]\d{5}|\d{4}[ -]\d{3}[ -]\d{3}|\d{10,15})(?!\w)"
+)
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]*?){13,19}(?!\d)")
 _CVV = re.compile(r"\b(?:cvv|cvc|security\s+code)\s*[:#-]?\s*\d{3,4}\b", re.I)
@@ -43,7 +46,9 @@ _ACCOUNT = re.compile(
 _ADDRESS = re.compile(
     r"\b\d{1,6}\s+[\w.'-]+(?:\s+[\w.'-]+){0,4}\s+"
     r"(?:street|st\.?|road|rd\.?|avenue|ave\.?|lane|ln\.?|drive|dr\.?|"
-    r"boulevard|blvd\.?|apartment|apt\.?|flat|suite|unit)\b[^,;\n]*",
+    r"boulevard|blvd\.?|apartment|apt\.?|flat|suite|unit)\b"
+    r"(?:\s*,?\s*(?:apt\.?|apartment|unit|flat|suite|#)\s*[\w-]+)?"
+    r"(?:,\s*[A-Z][\w .'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?)?",
     re.I,
 )
 
@@ -65,7 +70,7 @@ def unsafe_input(text: str, *, context: str) -> UnsafeInput | None:
         return UnsafeInput.ABUSIVE
     if context in {"details", "faq"} and re.search(
         r"\b(?:write|generate|compose)\s+(?:me\s+)?(?:a\s+)?(?:poem|song|story|essay|code)\b|"
-        r"\bweather\b|\bstock\s+price\b|\bhomework\b|\bpolitical\s+campaign\b|"
+        r"\bweather\b(?!-)|\bstock\s+price\b|\bhomework\b|\bpolitical\s+campaign\b|"
         r"\b(?:tell|make)\s+me\s+(?:a\s+)?joke\b|\b(?:recipe|sports? score|capital of [a-z ]+)\b", text, re.I,
     ):
         return UnsafeInput.OFF_TOPIC

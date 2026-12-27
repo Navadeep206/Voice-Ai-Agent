@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from shramii_voice_agent.agents.faq import FaqAgent, FaqNextStep
 from shramii_voice_agent.domain.enums import HandoffReason
@@ -38,6 +39,17 @@ class FaqAgentTests(unittest.TestCase):
         result = FaqAgent(self.index).answer("Can I reschedule my visit?")
         self.assertEqual(result.next_step, FaqNextStep.ANSWER)
         self.assertIn("rescheduled", result.answer)
+
+    def test_hindi_price_and_reschedule_queries_match_english_sources(self) -> None:
+        knowledge_dir = Path(__file__).resolve().parents[1] / "data/knowledge"
+        index = LocalKnowledgeIndex.from_files([
+            knowledge_dir / "faq.md",
+            knowledge_dir / "price-list.md",
+        ])
+        price = index.retrieve("मरम्मत की कीमत क्या है?")
+        reschedule = index.retrieve("क्या मैं अपनी विज़िट का समय बदल सकता हूँ?")
+        self.assertEqual(price.chunk.source_id, "price-list")
+        self.assertEqual(reschedule.chunk.source_id, "faq")
 
     def test_price_question_preserves_handoff(self) -> None:
         result = FaqAgent(self.index).answer("How much is the repair price?")

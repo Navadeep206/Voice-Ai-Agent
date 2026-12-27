@@ -5,6 +5,7 @@ from uuid import UUID
 from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
 from shramii_voice_agent.domain.enums import DecisionAction, HandoffReason
 from shramii_voice_agent.domain.models import ServiceSlotRecord
+from shramii_voice_agent.domain.models import ScheduleAssignmentRecord
 
 SERVICE_DATE = date(2027, 1, 5)
 
@@ -32,6 +33,17 @@ class SchedulePlannerTests(unittest.TestCase):
         self.assertEqual(result[0].decision.action, DecisionAction.WAITING_LIST_FILLED)
         self.assertEqual(result[0].assignment.service_slot_id, slots[0].service_slot_id)
 
+    def test_waitlist_prefers_explicit_preferred_slot(self) -> None:
+        slots = [_slot(1, "morning-1", 9), _slot(2, "morning-2", 10)]
+        request = ScheduleRequest(
+            visit_id=UUID("30000000-0000-4000-8000-000000000001"),
+            service_date=SERVICE_DATE,
+            preferred_slot_code="morning-2",
+            waiting_entry_id=UUID("60000000-0000-4000-8000-000000000001"),
+        )
+        result = SchedulePlanner().plan(service_date=SERVICE_DATE, requests=[request], slots=slots)
+        self.assertEqual(result[0].assignment.service_slot_id, slots[1].service_slot_id)
+
     def test_full_preferred_slot_hands_off_without_rebooking(self) -> None:
         slots = [_slot(1, "morning-1", 9), _slot(2, "afternoon-1", 13)]
         assigned = ScheduleRequest(
@@ -53,3 +65,21 @@ class SchedulePlannerTests(unittest.TestCase):
         requests = [ScheduleRequest(visit_id, SERVICE_DATE), ScheduleRequest(visit_id, SERVICE_DATE)]
         with self.assertRaisesRegex(ValueError, "each visit can appear only once"):
             SchedulePlanner().plan(service_date=SERVICE_DATE, requests=requests, slots=[])
+
+    def test_urgent_existing_booking_is_handed_off_for_persistence_cancellation(self) -> None:
+        visit_id = UUID("30000000-0000-4000-8000-000000000001")
+        slot = _slot(1, "morning-1", 9)
+        existing = ScheduleAssignmentRecord(
+            assignment_id=UUID("50000000-0000-4000-8000-000000000001"),
+            visit_id=visit_id,
+            service_slot_id=slot.service_slot_id,
+            service_date=SERVICE_DATE,
+        )
+        result = SchedulePlanner().plan(
+            service_date=SERVICE_DATE,
+            requests=[ScheduleRequest(visit_id, SERVICE_DATE, urgent=True)],
+            slots=[slot],
+            existing_assignments=[existing],
+        )
+        self.assertTrue(result[0].decision.handoff_required)
+        self.assertIsNone(result[0].assignment)

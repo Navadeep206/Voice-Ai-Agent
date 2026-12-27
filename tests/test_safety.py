@@ -8,7 +8,7 @@ from shramii_voice_agent.domain.enums import CallOutcome, HandoffReason, Interac
 from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_graph
 from shramii_voice_agent.knowledge.retrieval import KnowledgeChunk, LocalKnowledgeIndex
 from shramii_voice_agent.persistence.workflow import WorkflowPersistence
-from shramii_voice_agent.safety import is_urgent, redact_pii
+from shramii_voice_agent.safety import UnsafeInput, is_urgent, redact_pii, unsafe_input
 from shramii_voice_agent.agents.scheduling import SchedulePlanner
 
 
@@ -92,6 +92,22 @@ class GuardrailTests(unittest.TestCase):
         self.assertNotIn("44 Main Street", extractor.inputs[0])
         self.assertNotIn("4111 1111 1111 1111", extractor.inputs[0])
         self.assertIn("[REDACTED_PHONE]", result["detail_result"].transcript_text)
+
+    def test_redaction_preserves_repair_clause_and_model_number(self):
+        self.assertEqual(
+            redact_pii("My AC near 123 Main Street is not cooling, morning-1"),
+            "My AC near [REDACTED_ADDRESS] is not cooling, morning-1",
+        )
+        self.assertEqual(
+            redact_pii("LG fridge model 2024-12345 is leaking"),
+            "LG fridge model 2024-12345 is leaking",
+        )
+        self.assertEqual(redact_pii("Mobile: 98765 43210"), "Mobile: [REDACTED_PHONE]")
+
+    def test_repair_language_is_not_mistaken_for_abuse_or_off_topic(self):
+        self.assertIsNone(unsafe_input("My washing machine has a damn leak", context="details"))
+        self.assertIsNone(unsafe_input("Technician needs to check weather-stripped door", context="details"))
+        self.assertEqual(unsafe_input("what is the weather tomorrow", context="faq"), UnsafeInput.OFF_TOPIC)
 
     def test_detail_opt_out_is_persisted_as_call_suppression(self):
         postgres, mongo = _Postgres(), _Mongo()

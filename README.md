@@ -134,6 +134,10 @@ Install the optional test dependency with `python -m pip install -e '.[test]'`
 and run the agent, graph, CLI composition, and persistence boundary tests with
 `python -m pytest -q`.
 
+The suite also includes a fake `BaseChatModel` test for structured extraction.
+Disposable database bootstrap checks for `postgres.sql`, `demo_seed.sql`, and
+`mongo.js` are documented in [docs/testing.md](docs/testing.md).
+
 ## Configuration
 
 Copy `.env.example` to `.env` and provide only the credentials for integrations
