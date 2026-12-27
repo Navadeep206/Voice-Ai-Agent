@@ -1,169 +1,176 @@
 # Shramii Voice AI Agent
 
-A modular Python prototype for confirming appliance repair visits, collecting
-repair details, answering supported FAQs, and assigning technician slots. The
-workflow is built from small agent modules and typed Pydantic contracts. It
-uses synthetic data only; it does not place phone calls or connect to a
-booking-platform API.
+A modular Python demo for appliance-service calls. It confirms or reschedules visits, gathers repair details, answers supported FAQs, and plans technician bookings through a typed LangGraph workflow.
 
-## Architecture
+> **Demo scope:** This project uses synthetic customer data. It simulates calls in a terminal; it does not place phone calls or connect to a live booking-platform API.
 
-- `agents/` contains the calling, detail extraction, FAQ, and scheduling logic.
-- `graph/workflow.py` routes typed results through LangGraph. Database access
-  is an optional injected persistence boundary.
-- `domain/` owns validated inputs, outputs, statuses, and decision reasons.
-- `persistence/` contains PostgreSQL and MongoDB adapters and their schemas.
-- `data/knowledge/` holds the local FAQ and price list used by retrieval.
-- `docs/` explains agent behavior, data rules, and workflow routing.
+## What it does
 
-PostgreSQL stores customers, visits, call responses, wait-list entries, service
-slots, and schedule assignments. Its foreign keys and unique indexes protect
-visit/date integrity and prevent two active bookings from using the same slot.
-MongoDB stores flexible interaction events such as transcripts, extracted
-details, and handoff decisions. Keeping those event documents separate avoids
-making the relational booking tables carry evolving conversation payloads.
-PostgreSQL uses a bounded per-process connection pool. Schedule assignments
-and status changes are persisted in batched statements, and schedule audit
-events are inserted as one MongoDB bulk write.
-See [the data contracts and database design](docs/data-contracts.md).
+- Handles confirm, cancel, reschedule, no-answer, and do-not-call responses.
+- Extracts the appliance issue, nearby landmark, preferred slot, and language with Gemini structured output.
+- Asks for clarification when required details are missing and hands unsafe or urgent cases to a person.
+- Answers FAQ questions from local knowledge files, with lexical retrieval and optional Gemini semantic ranking.
+- Plans technician assignments while guarding against double-booking.
+- Optionally persists relational booking state in PostgreSQL and interaction events in MongoDB.
 
-## Local setup
+## Quick start
 
-Requires Python 3.11 or newer. From the repository root:
+**Requirements:** Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+From the repository root:
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e .
+uv sync --extra test
 cp .env.example .env
 ```
 
-The package dependencies include the Gemini integration and database drivers.
-The current agent modules can run without database credentials when no
-persistence sink is provided. To use Gemini detail extraction, add a valid
-`GEMINI_API_KEY` to the local environment. Keep real credentials out of Git.
+Add the integration credentials you need to `.env` (see [Configuration](#configuration)), then start the interactive demo:
+
+```sh
+uv run shramii-demo
+```
+
+The CLI shows the menu and prompts for responses. On a confirmation or reschedule path, press Enter at the correction prompt to continue. It then displays slot codes and times before asking for repair details. Without persistence, those are **sample demo times**, not live availability.
+
+Example detail input:
+
+```text
+My refrigerator is not cooling, near Lotus Park, morning-1
+```
+
+The detail extractor needs `GEMINI_API_KEY`. Without a working Gemini connection, the app fails safely to human follow-up instead of inventing repair details. FAQ lookup and deterministic scenarios can run without a Gemini key.
+
+## Run modes
+
+| Command | What it does | Database writes |
+| --- | --- | --- |
+| `uv run shramii-demo` | Interactive terminal simulation | No |
+| `uv run shramii-demo --persist` | Interactive flow with PostgreSQL and MongoDB persistence | Yes |
+| `uv run shramii-demo --persist --batch-demo` | Deterministic seeded call → details → schedule workflow | Yes |
+| `uv run shramii-demo --persist --show-schedule` | Prints persisted bookings by technician | No |
+| `uv run shramii-demo --persist --show-handoffs` | Prints recent MongoDB human-handoff events | No |
+
+`--batch-demo` requires the schemas and demo seed data. A fresh seed contains 10 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting-list entries for `2027-01-05`. The batch can assign eligible wait-list customers to open slots. It is safe to rerun: existing bookings are retained, and entries already booked are no longer waiting.
+
+## Manual test ideas
+
+Start each scenario with `uv run shramii-demo` unless the row says otherwise.
+
+| Scenario | Input | Expected behavior |
+| --- | --- | --- |
+| Confirm and collect details | `1`, Enter at correction prompt, then provide issue, landmark, and slot | Structured details are shown; missing information triggers clarification |
+| Cancel | `2` | Cancellation is recorded; no detail prompt |
+| Reschedule | `3` | Reschedule request is recorded and preferred time can be provided |
+| FAQ | `4`, then `What services do you provide?` | Answer is grounded in `data/knowledge/faq.md` |
+| Unverified price | `4`, then ask for a repair price | No price is invented; human follow-up is requested |
+| No answer | `/no-answer` | Call is recorded as unanswered, not confirmed |
+| Opt out | `stop` | Further automated contact is suppressed |
+| Urgent issue | Confirm, press Enter at correction, then report smoke or a burning smell | Urgent human handoff; no scheduling |
+| Seeded scheduling | `uv run shramii-demo --persist --batch-demo` | The full graph plans and persists schedule decisions |
+
+For the confirm path, the CLI prints slot reference timings before the detail prompt. With persistence enabled, it reads configured time windows from PostgreSQL; booking availability is checked during scheduling.
+
+## Screenshots
+
+These examples show the terminal experience:
+
+| Confirm and details | Cancellation |
+| --- | --- |
+| ![Visit confirmation and extracted details](docs/assets/shramii-demo-output.png) | ![Visit cancellation](docs/assets/shramii-demo-cancel.png) |
+
+| Reschedule | FAQ answer |
+| --- | --- |
+| ![Reschedule and extracted details](docs/assets/shramii-demo-reschedule.png) | ![FAQ lookup](docs/assets/shramii-demo-faq.png) |
+
+| Price handoff | Urgent handoff |
+| --- | --- |
+| ![Unverified price routed for follow-up](docs/assets/shramii-demo-price-handoff.png) | ![Urgent issue routed for follow-up](docs/assets/shramii-demo-urgent.png) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Calling agent] --> D[Detail agent]
+    C --> F[FAQ agent]
+    D --> S[Schedule planner]
+    S --> P[(PostgreSQL)]
+    C --> M[(MongoDB events)]
+    D --> M
+    S --> M
+    C -. urgent, unsafe, or unclear .-> H[Human follow-up]
+    D -. urgent, unsafe, or unclear .-> H
+    F -. unsupported answer .-> H
+```
+
+| Area | Responsibility |
+| --- | --- |
+| `agents/` | Calling state machine, detail validation, FAQ answers, and schedule planning |
+| `graph/workflow.py` | LangGraph routing and agent handoffs |
+| `domain/` | Pydantic contracts, statuses, and decisions |
+| `knowledge/` and `data/knowledge/` | Local FAQ and price retrieval with safe fallback |
+| `persistence/` | PostgreSQL and MongoDB repositories, schemas, and workflow persistence |
+| `safety.py` | Urgency, opt-out, unsafe-input checks, and PII redaction |
+| `docs/` | Architecture, workflow, data contracts, integration design, and evidence |
+
+PostgreSQL owns structured booking state: visits, call responses, slots, assignments, and waiting-list status. Constraints prevent duplicate active bookings. MongoDB stores versioned interaction events and flexible agent payloads. There is no distributed transaction across the databases; persistence failures are surfaced and stable event IDs support retries.
 
 ## Database setup
 
-To enable persistence, start PostgreSQL and MongoDB locally or use compatible
-hosted instances. Set `POSTGRES_DSN`, `MONGODB_URI`, and `MONGODB_DATABASE` in
-your environment. Apply the PostgreSQL schema to an empty database and run the
-MongoDB setup script in `mongosh`:
+Persistence needs reachable PostgreSQL and MongoDB databases. Configure `POSTGRES_DSN`, `MONGODB_URI`, and `MONGODB_DATABASE` in `.env`. For a fresh demo database, load the schemas and seed data:
 
 ```sh
+set -a
+source .env
+set +a
+
 psql "$POSTGRES_DSN" -f src/shramii_voice_agent/persistence/schema/postgres.sql
 psql "$POSTGRES_DSN" -f src/shramii_voice_agent/persistence/schema/demo_seed.sql
 mongosh "$MONGODB_URI" src/shramii_voice_agent/persistence/schema/mongo.js
 ```
 
-The MongoDB URI should name the same database as `MONGODB_DATABASE`; the
-example URI targets `/shramii`, matching the configured database. For hosted
-MongoDB, include the intended database in the URI path as well.
+The MongoDB URI should target the same database named by `MONGODB_DATABASE`. Apply the seed only to a database intended for this demo. Running `--batch-demo` changes waiting-list entries to booked when they receive assignments.
 
-The synthetic PostgreSQL seed is repeatable and creates 10 customers and
-visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting
-list entries for 2027-01-05. These fixed records make scheduling examples
-deterministic; edit the date consistently if you choose a different demo day.
-The batch demo consumes eligible waiting-list entries by booking open slots,
-so rerunning it will retain those bookings rather than recreate the wait list.
-
-The adapter factory validates the settings and checks both databases during
-startup:
-
-```python
-from shramii_voice_agent.persistence import create_workflow_persistence
-
-persistence = create_workflow_persistence()
-```
-
-Pass `persistence` into `WorkflowServices(..., persistence=persistence)` when
-building a graph, then call `persistence.close()` during application shutdown.
-The factory intentionally fails if a database is unavailable or the MongoDB
-schema collection has not been created. PostgreSQL and MongoDB do not share a
-distributed transaction; persistence errors are surfaced to the caller and
-the adapters use stable IDs for safe retries.
-
-## Run the text simulation
-
-After installing the package, start an interaction with:
-
-```sh
-shramii-demo
-```
-
-The CLI presents the visit menu, answers FAQ questions from the local
-knowledge files, and routes call responses through LangGraph. For confirm and
-reschedule paths it can collect repair details, ask up to two clarification
-questions, then schedule only when the detail agent returns a complete result.
-Add a Gemini API key to enable transcript detail extraction; without it, the
-detail agent records a safe handoff instead of inventing fields. To persist an
-interactive result, apply the database schemas and demo seed first, configure
-the database environment variables, then run `shramii-demo --persist`. The CLI
-checks the PostgreSQL do-not-call flag before starting.
-
-Run the complete seeded batch path with:
-
-```sh
-shramii-demo --persist --batch-demo
-```
-
-This uses one synthetic call and detail extraction to enter the full
-`call_menu -> details -> schedule` graph, loading all 10 seeded visits, their
-6 existing bookings, and 4 eligible waiting-list entries. The batch extractor
-is deterministic and does not call Gemini. It writes the resulting decisions
-and any wait-list assignments to PostgreSQL and MongoDB. The optional
-`scripts/create_langsmith_traces.py` script runs a real Gemini detail extraction
-through the `call_menu -> details -> schedule` graph and creates a second
-expected routing-failure trace. It requires valid Gemini and LangSmith keys and
-tracing enabled. Set `LANGSMITH_ENDPOINT` to match your LangSmith web app's
-region (for example, `https://aws.api.smith.langchain.com` for
-`aws.smith.langchain.com`). The script prints direct trace URLs for assignment
-evidence.
-
-Inspect the persisted technician schedule or recent human handoffs with:
-
-```sh
-shramii-demo --persist --show-schedule
-shramii-demo --persist --show-handoffs
-```
-
-The assignment does not provide verified repair amounts. The price source
-therefore keeps pricing questions in a human handoff; adding sample numbers
-would present unsupported prices as facts. When a Gemini API key is configured,
-FAQ retrieval uses cached Gemini embeddings for semantic ranking and falls back
-to local synonym-aware retrieval if embedding calls fail. The demo should use
-synthetic questions because those queries are sent to Gemini for embeddings.
-
-Run the deterministic assignment scenarios, without database or API
-credentials, with `python scripts/run_scenarios.py`. See the
-[scenario results](docs/scenario-results.md) for the expected outcomes and
-their verification boundary.
-
-Install the project and test dependencies reproducibly with `uv sync --extra
-test`, then run the agent, graph, CLI composition, and persistence boundary
-tests with `uv run pytest -q`. GitHub Actions runs this suite and executes the
-database schema checks against disposable PostgreSQL and MongoDB services.
-
-The suite also includes a fake `BaseChatModel` test for structured extraction.
-Disposable database bootstrap checks for `postgres.sql`, `demo_seed.sql`, and
-`mongo.js` are documented in [docs/testing.md](docs/testing.md).
-Recorded LangSmith links and a three-minute recording plan are in
-[assignment evidence](docs/assignment-evidence.md) and the
-[demo recording guide](docs/demo-recording-guide.md).
+The persistence factory checks both databases at startup and closes the PostgreSQL pool if MongoDB setup or connection fails. The application will not start in `--persist` mode when either configured database is unavailable.
 
 ## Configuration
 
-Copy `.env.example` to `.env` and provide only the credentials for integrations
-you are using. The CLI and database/model config loaders read `.env` without
-overriding environment variables already set by your shell or process manager.
-The LangSmith example is disabled by default. Do not send real customer
-transcripts to tracing without an approved privacy and retention policy.
+Copy `.env.example` to `.env`. Keep `.env` local and never commit credentials.
 
-## Design notes
+| Variable | Purpose | Required for |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Gemini API credential | Live detail extraction and semantic FAQ embeddings |
+| `SHRAMII_GEMINI_MODEL` | Gemini model name (default: `gemini-2.5-flash`) | Gemini features |
+| `POSTGRES_DSN` | PostgreSQL connection string | Any `--persist` command |
+| `MONGODB_URI` | MongoDB connection string | Any `--persist` command |
+| `MONGODB_DATABASE` | MongoDB database name | Any `--persist` command |
+| `LANGSMITH_TRACING` | Enables LangSmith tracing (`true`/`false`) | Tracing only |
+| `LANGSMITH_API_KEY` | LangSmith API credential | Tracing only |
+| `LANGSMITH_PROJECT` | LangSmith project name | Tracing only |
+| `LANGSMITH_ENDPOINT` | LangSmith API endpoint for your region | Tracing only when using a non-default region |
 
-The implementation rules are in [`rules.md`](rules.md). The assignment
-requirements and phase work are recorded under [`docs/`](docs/). The proposed
-booking-platform boundary is described in the
-[integration design](docs/booking-platform-integration.md); it is not a live
-vendor integration.
+Tracing is disabled in `.env.example`. Use synthetic inputs when tracing is enabled; do not send real customer data without an approved privacy and retention policy. If LangSmith cannot be reached, the workflow can still run, but traces may not upload.
+
+## Tests and evidence
+
+Run the automated suite and deterministic scenario runner:
+
+```sh
+uv run pytest -q
+uv run python scripts/run_scenarios.py
+```
+
+Database schema integration checks need disposable test databases. They create and remove a temporary PostgreSQL schema and MongoDB database. See [Testing](docs/testing.md) before setting `SHRAMII_TEST_POSTGRES_DSN`, `SHRAMII_TEST_MONGODB_URI`, and `SHRAMII_TEST_MONGODB_DATABASE`.
+
+The project includes a fake chat-model test for Gemini structured-output handling and a GitHub Actions workflow that starts disposable PostgreSQL and MongoDB services. See [assignment evidence](docs/assignment-evidence.md) for recorded LangSmith traces and [the demo recording guide](docs/demo-recording-guide.md) for the three-minute video plan.
+
+## More documentation
+
+- [System architecture](docs/architecture.md)
+- [Workflow graph](docs/workflow-graph.md)
+- [Data contracts and persistence](docs/data-contracts.md)
+- [Scheduling rules](docs/scheduling.md)
+- [Integration design](docs/booking-platform-integration.md)
+- [Testing instructions](docs/testing.md)
+- [Project rules](rules.md)
+
+The booking-platform document describes a proposed integration boundary; it is not a live vendor integration. Repair prices are intentionally not fabricated because the assignment provides no verified amounts.
