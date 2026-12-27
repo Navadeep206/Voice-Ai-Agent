@@ -30,7 +30,7 @@ class VoiceWorkflowState(TypedDict, total=False):
     """Typed state keys carried between workflow nodes."""
 
     operation: Literal["call_menu", "call_follow_up", "details", "faq", "schedule"]
-    active_visit_id: UUID
+    active_visit_id: UUID | None
     menu_response: str | None
     follow_up_text: str
     detail_transcript: str

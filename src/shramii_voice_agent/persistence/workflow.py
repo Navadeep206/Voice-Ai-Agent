@@ -168,16 +168,6 @@ class WorkflowPersistence:
                     f"schedule:{entry.visit_id}:{decision.action.value}:"
                     f"{handoff_reason}:{decision.reason}"
                 )
-            self._mongo.record_event(InteractionEventRecord(
-                schema_version=1,
-                event_id=_event_id(interaction_id, key),
-                interaction_id=interaction_id,
-                customer_id=customer_id,
-                visit_id=entry.visit_id,
-                event_type=InteractionEventType.AGENT_DECISION,
-                occurred_at=datetime.now(timezone.utc),
-                decision=decision,
-            ))
             if decision.handoff_required:
                 self._record_handoff(
                     interaction_id,
@@ -188,6 +178,17 @@ class WorkflowPersistence:
                     decision.reason,
                     urgency=decision.urgency,
                 )
+            else:
+                self._mongo.record_event(InteractionEventRecord(
+                    schema_version=1,
+                    event_id=_event_id(interaction_id, key),
+                    interaction_id=interaction_id,
+                    customer_id=customer_id,
+                    visit_id=entry.visit_id,
+                    event_type=InteractionEventType.AGENT_DECISION,
+                    occurred_at=datetime.now(timezone.utc),
+                    decision=decision,
+                ))
 
     def _record_handoff(
         self,

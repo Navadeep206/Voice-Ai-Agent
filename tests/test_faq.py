@@ -73,3 +73,35 @@ class FaqAgentTests(unittest.TestCase):
         )
         result = index.retrieve("Can I reschedule my visit?")
         self.assertEqual(result.chunk.source_id, "faq")
+
+    def test_weak_semantic_match_falls_back_to_lexical_chunk(self) -> None:
+        chunks = [
+            KnowledgeChunk("other", "Unrelated", "Information about a different topic."),
+            KnowledgeChunk("faq", "Visit changes", "A visit can be rescheduled by request."),
+        ]
+        index = HybridKnowledgeIndex(
+            chunks,
+            document_embedder=_Embedder([[0.1, 1.0], [0.0, 1.0]]),
+            query_embedder=_Embedder([]),
+        )
+
+        result = index.retrieve("Can I reschedule my visit?")
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.chunk.source_id, "faq")
+
+    def test_ambiguous_semantic_match_falls_back_to_lexical_chunk(self) -> None:
+        chunks = [
+            KnowledgeChunk("other", "Unrelated", "Information about a different topic."),
+            KnowledgeChunk("faq", "Visit changes", "A visit can be rescheduled by request."),
+        ]
+        index = HybridKnowledgeIndex(
+            chunks,
+            document_embedder=_Embedder([[0.0, 1.0], [0.0, 1.0]]),
+            query_embedder=_Embedder([]),
+        )
+
+        result = index.retrieve("Can I reschedule my visit?")
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.chunk.source_id, "faq")

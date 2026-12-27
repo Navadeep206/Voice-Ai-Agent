@@ -31,6 +31,19 @@ class CallingAgentTests(unittest.TestCase):
         self.assertEqual(result.response.outcome, CallOutcome.RESCHEDULE_REQUESTED)
 
     def test_stop_contact_sets_suppression(self) -> None:
-        result = _caller().handle_menu_response("Do not call me again")
+        caller = _caller()
+        result = caller.handle_menu_response("Do not call me again")
         self.assertEqual(result.response.outcome, CallOutcome.DO_NOT_CALL)
         self.assertTrue(result.suppress_future_calls)
+        with self.assertRaisesRegex(RuntimeError, "calling interaction is ended"):
+            caller.handle_menu_response("1")
+
+    def test_blank_follow_up_handoff_ends_interaction(self) -> None:
+        caller = _caller()
+        caller.handle_menu_response("1")
+
+        result = caller.handle_follow_up_text("   ")
+
+        self.assertEqual(result.next_step, CallingNextStep.HUMAN_HANDOFF)
+        with self.assertRaisesRegex(RuntimeError, "calling interaction is ended"):
+            caller.handle_follow_up_text("I am home now")

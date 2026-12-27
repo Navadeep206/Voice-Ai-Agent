@@ -15,7 +15,7 @@ from shramii_voice_agent.agents.calling import CALL_MENU, CallingAgent
 from shramii_voice_agent.agents.details import DetailAgent, DetailNextStep
 from shramii_voice_agent.agents.faq import FaqAgent
 from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
-from shramii_voice_agent.domain.enums import Language
+from shramii_voice_agent.domain.enums import Language, VisitStatus
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
 from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_graph
 from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever, LocalKnowledgeIndex
@@ -110,8 +110,21 @@ def _services(
     )
 
 
-def _schedule_state(snapshot: ScheduleSnapshot, active_visit_id: UUID) -> dict[str, object]:
+def _schedule_state(
+    snapshot: ScheduleSnapshot,
+    active_visit_id: UUID | None,
+) -> dict[str, object]:
     waiting_by_customer = {entry.customer_id: entry for entry in snapshot.waiting_entries}
+    inactive_statuses = {
+        VisitStatus.CANCELLED,
+        VisitStatus.COMPLETED,
+        VisitStatus.NEEDS_HUMAN,
+    }
+    eligible_visits = [
+        visit
+        for visit in snapshot.visits
+        if visit.visit_id == active_visit_id or visit.status not in inactive_statuses
+    ]
     requests = [
         ScheduleRequest(
             visit_id=visit.visit_id,
@@ -119,7 +132,7 @@ def _schedule_state(snapshot: ScheduleSnapshot, active_visit_id: UUID) -> dict[s
             waiting_entry_id=(entry.waiting_entry_id if (entry := waiting_by_customer.get(visit.customer_id)) else None),
             priority=entry.priority if entry else 0,
         )
-        for visit in snapshot.visits
+        for visit in eligible_visits
     ]
     if sum(request.waiting_entry_id is not None for request in requests) != len(snapshot.waiting_entries):
         raise ValueError("every waiting-list entry must match exactly one visit for the service date")
@@ -223,7 +236,7 @@ def _interactive(persistence) -> int:
     if correction:
         result = graph.invoke({"operation": "call_follow_up", "follow_up_text": correction})
         _print_result(result)
-        if result["call_result"].response.outcome.value in {"cancelled", "do_not_call"}:
+        if result["call_result"].next_step.value != "collect_details":
             if persistence is not None and result["call_result"].response.outcome.value == "cancelled":
                 _run_waitlist_schedule(graph, persistence)
             return 0
@@ -269,7 +282,7 @@ def _run_waitlist_schedule(graph, persistence) -> None:
         return
     result = graph.invoke({
         "operation": "schedule",
-        **_schedule_state(snapshot, snapshot.visits[0].visit_id),
+        **_schedule_state(snapshot, None),
     })
     _print_result(result)
 

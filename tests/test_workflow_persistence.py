@@ -1,7 +1,9 @@
 import unittest
+from datetime import date
 from uuid import UUID
 
 from shramii_voice_agent.agents.calling import CallingAgent
+from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
 from shramii_voice_agent.domain.enums import InteractionEventType
 from shramii_voice_agent.persistence.workflow import WorkflowPersistence
 
@@ -12,6 +14,9 @@ class _PostgresRecorder:
 
     def record_call_response(self, response) -> None:
         self.responses.append(response)
+
+    def persist_schedule(self, entries) -> None:
+        self.schedule_entries = entries
 
 
 class _MongoRecorder:
@@ -40,3 +45,27 @@ class WorkflowPersistenceTests(unittest.TestCase):
         self.assertEqual(len(postgres.responses), 1)
         handoffs = [event for event in mongo.events if event.event_type == InteractionEventType.HUMAN_HANDOFF]
         self.assertEqual(len(handoffs), 1)
+
+    def test_schedule_handoff_is_recorded_once_as_handoff_event(self) -> None:
+        service_date = date(2027, 1, 5)
+        visit_id = UUID("30000000-0000-4000-8000-000000000001")
+        entries = SchedulePlanner().plan(
+            service_date=service_date,
+            requests=[ScheduleRequest(visit_id, service_date)],
+            slots=[],
+        )
+        mongo = _MongoRecorder()
+
+        WorkflowPersistence(_PostgresRecorder(), mongo).record_schedule(
+            UUID("90000000-0000-4000-8000-000000000001"),
+            UUID("10000000-0000-4000-8000-000000000001"),
+            entries,
+        )
+
+        handoffs = [
+            event
+            for event in mongo.events
+            if event.decision and event.decision.handoff_required
+        ]
+        self.assertEqual(len(handoffs), 1)
+        self.assertEqual(handoffs[0].event_type, InteractionEventType.HUMAN_HANDOFF)

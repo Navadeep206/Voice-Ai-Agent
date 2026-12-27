@@ -91,6 +91,7 @@ class CallingAgent:
 
         normalized = self._normalize(text)
         if self._is_do_not_call(normalized):
+            self._state = _SessionState.ENDED
             return self._finish(
                 CallOutcome.DO_NOT_CALL, None,
                 "Understood. We will not place further automated calls.",
@@ -159,6 +160,7 @@ class CallingAgent:
             )
 
         if not normalized:
+            self._state = _SessionState.ENDED
             return self._finish(
                 CallOutcome.INVALID_INPUT, None,
                 "I didn’t catch that. A team member will follow up about your visit.",

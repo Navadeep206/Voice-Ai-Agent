@@ -57,10 +57,10 @@ class HybridKnowledgeIndex:
         ranked = sorted(enumerate(semantic_scores), key=lambda item: item[1], reverse=True)
         best_index, best_semantic = ranked[0]
         second_semantic = ranked[1][1] if len(ranked) > 1 else -1.0
-        if best_semantic < 0.55 and lexical_result is None:
-            return None
-        if best_semantic - second_semantic < 0.015 and lexical_result is None:
-            return None
+        if best_semantic < 0.55:
+            return lexical_result
+        if best_semantic - second_semantic < 0.015:
+            return lexical_result
 
         lexical_scores = {
             id(result.chunk): result.score
