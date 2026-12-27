@@ -88,12 +88,11 @@ These examples show the terminal experience:
 
 ### Persisted schedule evidence
 
-The following historical output was captured with
-`uv run shramii-demo --persist --show-schedule` against the configured
-PostgreSQL database. It returned 10 persisted bookings for `2027-01-05` across
-all three technicians. The seed uses tomorrow's database-local date. Rerunning
-it moves the known synthetic visit, slot, assignment, and wait-list fixtures to
-that date while preserving their current visit and assignment statuses. For an
+`uv run shramii-demo --persist --show-schedule` returned 10 persisted bookings
+for `2026-12-28` in the configured PostgreSQL database, across all three
+technicians. The seed uses tomorrow's database-local date. Rerunning it moves
+the known synthetic visit, slot, assignment, and wait-list fixtures to that
+date while preserving their current visit and assignment statuses. For an
 existing seed you want to inspect before reseeding, set `SHRAMII_SERVICE_DATE`
 to its current date:
 

@@ -7,13 +7,13 @@ claim that live external services were used. Use synthetic customer data only.
 
 1. Install dependencies with `uv sync --extra test`.
 2. Run `uv run pytest -q` and `uv run python scripts/run_scenarios.py`. The
-   scenario runner checks agent-level outcomes; use the workflow tests and the
-   persisted batch demo to show full graph routing and scheduling.
-3. If showing persistence, use the disposable database setup in
-   [testing](testing.md) and the seeded batch command in the README.
-4. If showing real LangSmith traces, configure the Gemini and LangSmith keys
-   privately and run `uv run python scripts/create_langsmith_traces.py`. Do not
-   show keys in the recording. Keep the two printed trace URLs for submission.
+   scenario runner uses `build_voice_graph` with deterministic model output so
+   all eight outcomes are repeatable.
+3. Run `uv run shramii-demo --persist --show-schedule` to confirm the seeded
+   schedule appears for tomorrow. This inspection command is read-only.
+4. Use the current persisted trace links in
+   [`demo-evidence.md`](demo-evidence.md). Do not show `.env` or API keys. The
+   trace has already been generated against the configured databases.
 
 ## Suggested recording (about three minutes)
 
@@ -21,8 +21,8 @@ claim that live external services were used. Use synthetic customer data only.
 | --- | --- | --- |
 | 0:00–0:25 | README architecture and the LangGraph workflow diagram | The project uses separate calling, detail, FAQ, and schedule components with typed handoffs. |
 | 0:25–1:20 | Run `uv run python scripts/run_scenarios.py` | Show invalid input, no answer, correction/reschedule, vague slot clarification, full slot, urgency, fictional sample pricing with quote handoff, and do-not-call handling. |
-| 1:20–2:05 | Run the unit suite and show the CI workflow | Explain the mocked model test and the disposable PostgreSQL/MongoDB schema tests. Show the test result from the actual run. |
-| 2:05–2:40 | Show the successful LangSmith workflow trace and failed trace | Point out the call-menu to detail extraction to scheduling path, then the intentionally failed routing run. Use the links produced by the script. |
+| 1:20–2:05 | Run `uv run shramii-demo --persist --show-schedule` | Show all ten synthetic bookings for tomorrow across the three technicians, including the four wait-list bookings. |
+| 2:05–2:40 | Show the successful persisted LangSmith workflow trace and failed trace | Point out the call-menu to Gemini detail extraction to scheduling path, then the intentionally failed routing run. Use the links in `docs/demo-evidence.md`. |
 | 2:40–3:00 | Show the integration design page | Summarize idempotency, stale-slot conflict handling, partial-write recovery, and human handoff. |
 
 For a clean urgent-call capture, press Enter at the menu-correction prompt,

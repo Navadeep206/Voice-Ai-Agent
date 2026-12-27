@@ -40,6 +40,21 @@ class DatabaseSchemaIntegrationTests(unittest.TestCase):
                     "SELECT count(*) FROM visits WHERE service_date = CURRENT_DATE + 1"
                 ).fetchone()[0]
                 self.assertEqual(seeded_visits, 10)
+                extra_assignment_id = "50000000-0000-4000-8000-000000000007"
+                connection.execute(
+                    "INSERT INTO schedule_assignments "
+                    "(assignment_id, visit_id, service_slot_id, service_date, status) "
+                    "VALUES (%s, %s, %s, CURRENT_DATE + 1, 'booked')",
+                    (
+                        extra_assignment_id,
+                        "30000000-0000-4000-8000-000000000003",
+                        "40000000-0000-4000-8000-000000000003",
+                    ),
+                )
+                connection.execute(
+                    "UPDATE waiting_list_entries SET status = 'booked' "
+                    "WHERE waiting_entry_id = '60000000-0000-4000-8000-000000000001'"
+                )
                 connection.execute(seed_sql)
                 self.assertEqual(
                     connection.execute("SELECT count(*) FROM visits").fetchone()[0],
@@ -54,14 +69,21 @@ class DatabaseSchemaIntegrationTests(unittest.TestCase):
                         "SELECT count(*) FROM schedule_assignments "
                         "WHERE service_date = CURRENT_DATE + 1 AND status = 'booked'"
                     ).fetchone()[0],
-                    6,
+                    7,
                 )
                 self.assertEqual(
                     connection.execute(
                         "SELECT count(*) FROM waiting_list_entries "
                         "WHERE service_date = CURRENT_DATE + 1 AND status = 'waiting'"
                     ).fetchone()[0],
-                    4,
+                    3,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT service_date FROM schedule_assignments WHERE assignment_id = %s",
+                        (extra_assignment_id,),
+                    ).fetchone()[0],
+                    connection.execute("SELECT CURRENT_DATE + 1").fetchone()[0],
                 )
             finally:
                 connection.execute(

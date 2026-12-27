@@ -56,6 +56,31 @@ class FaqAgentTests(unittest.TestCase):
         self.assertEqual(result.next_step, FaqNextStep.ANSWER_AND_HANDOFF)
         self.assertEqual(result.handoff_reason, HandoffReason.UNKNOWN_FAQ_ANSWER)
 
+    def test_sample_inspection_fee_is_answered_without_repair_quote_handoff(self) -> None:
+        knowledge_dir = Path(__file__).resolve().parents[1] / "data/knowledge"
+        index = LocalKnowledgeIndex.from_files([
+            knowledge_dir / "faq.md",
+            knowledge_dir / "price-list.md",
+        ])
+
+        result = FaqAgent(index).answer("What is the visit and inspection fee?")
+
+        self.assertEqual(result.next_step, FaqNextStep.ANSWER)
+        self.assertIn("INR 199", result.answer)
+        self.assertIn("fictional sample", result.answer)
+
+    def test_repair_price_range_still_hands_off_for_verified_quote(self) -> None:
+        knowledge_dir = Path(__file__).resolve().parents[1] / "data/knowledge"
+        index = LocalKnowledgeIndex.from_files([
+            knowledge_dir / "faq.md",
+            knowledge_dir / "price-list.md",
+        ])
+
+        result = FaqAgent(index).answer("How much will refrigerator repair cost?")
+
+        self.assertEqual(result.next_step, FaqNextStep.ANSWER_AND_HANDOFF)
+        self.assertIn("INR 499", result.answer)
+
     def test_missing_or_failed_retrieval_hands_off(self) -> None:
         missing = FaqAgent(self.index).answer("What is your warranty period?")
         failed = FaqAgent(_BrokenRetriever()).answer("Can I reschedule?")

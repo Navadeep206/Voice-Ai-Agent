@@ -1,14 +1,15 @@
 # Assignment Scenario Results
 
-Run the deterministic agent-level scenarios from the repository root:
+Run the deterministic graph scenarios from the repository root:
 
 ```sh
 python scripts/run_scenarios.py
 ```
 
-The script uses fixed synthetic IDs and local knowledge documents. It does not
-contact customers or require database services. It checks each result's
-observable agent contract, then prints this summary:
+The script runs each case through `build_voice_graph` with fixed synthetic IDs,
+local knowledge, and a deterministic fake detail extractor. It does not contact
+customers or require database services. It checks graph routing and each result
+contract, then prints this summary:
 
 | # | Customer behavior | Result |
 |---:|---|---|
@@ -21,10 +22,8 @@ observable agent contract, then prints this summary:
 | 7 | Asks for a repair price | The local list returns a clearly labeled illustrative range and routes the request for a verified quote to a human. |
 | 8 | Says “Do not call me again” | The calling agent returns a `do_not_call` outcome and suppression intent; the PostgreSQL adapter persists the outcome and customer suppression when configured. |
 
-The scenario runner intentionally calls agent contracts directly so its eight
-cases stay deterministic and do not depend on external services. It is not the
-end-to-end graph check: `tests/test_workflow.py` exercises graph routing, and
-`shramii-demo --persist --batch-demo` runs the persistent call → details →
-schedule path. PostgreSQL and MongoDB live behavior requires the schemas and
+The real Gemini and LangSmith path is shown by `scripts/create_langsmith_traces.py`.
+The persistent batch demo uses a deterministic extractor so scheduling results
+remain repeatable. PostgreSQL and MongoDB behavior requires the schemas and
 services described in [the database setup](data-contracts.md); external
 telephony and a booking platform are not part of this demo.
