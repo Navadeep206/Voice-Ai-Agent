@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 from shramii_voice_agent.domain.enums import CallOutcome, HandoffReason
 from shramii_voice_agent.domain.models import CallResponseRecord
+from shramii_voice_agent.safety import is_do_not_call, is_urgent, unsafe_input
 
 
 CALL_MENU = "Press 1 to confirm tomorrow’s visit, 2 to cancel, 3 to reschedule."
@@ -90,7 +91,15 @@ class CallingAgent:
             )
 
         normalized = self._normalize(text)
-        if self._is_do_not_call(normalized):
+        if is_urgent(normalized):
+            self._state = _SessionState.ENDED
+            return self._finish(
+                CallOutcome.INVALID_INPUT, None,
+                "This may be an urgent safety issue. I’m referring it to a team member now.",
+                CallingNextStep.HUMAN_HANDOFF, transcript_text=text,
+                handoff_reason=HandoffReason.URGENT_ISSUE,
+            )
+        if is_do_not_call(normalized):
             self._state = _SessionState.ENDED
             return self._finish(
                 CallOutcome.DO_NOT_CALL, None,
@@ -129,6 +138,15 @@ class CallingAgent:
                 transcript_text=text,
             )
 
+        if unsafe_input(normalized, context="calling") is not None:
+            self._state = _SessionState.ENDED
+            return self._finish(
+                CallOutcome.INVALID_INPUT, None,
+                "I’m referring this response to a team member.",
+                CallingNextStep.HUMAN_HANDOFF, transcript_text=text,
+                handoff_reason=HandoffReason.UNCLEAR_DETAILS,
+            )
+
         self._invalid_attempts += 1
         if self._invalid_attempts >= self.max_invalid_attempts:
             self._state = _SessionState.ENDED
@@ -151,7 +169,15 @@ class CallingAgent:
         self._require_state(_SessionState.DETAILS)
         normalized = self._normalize(text)
 
-        if self._is_do_not_call(normalized):
+        if is_urgent(normalized):
+            self._state = _SessionState.ENDED
+            return self._finish(
+                CallOutcome.INVALID_INPUT, None,
+                "This may be an urgent safety issue. I’m referring it to a team member now.",
+                CallingNextStep.HUMAN_HANDOFF, transcript_text=text,
+                handoff_reason=HandoffReason.URGENT_ISSUE,
+            )
+        if is_do_not_call(normalized):
             self._state = _SessionState.ENDED
             return self._finish(
                 CallOutcome.DO_NOT_CALL, None,
@@ -221,17 +247,18 @@ class CallingAgent:
             handoff_reason=handoff_reason,
         )
 
+    def handle_external_opt_out(self, text: str) -> CallingAgentResult:
+        """Persist an opt-out detected by a later workflow agent."""
+        self._state = _SessionState.ENDED
+        return self._finish(
+            CallOutcome.DO_NOT_CALL, None,
+            "Understood. We will not place further automated calls.",
+            CallingNextStep.END, transcript_text=text, suppress_future_calls=True,
+        )
+
     @staticmethod
     def _normalize(text: str) -> str:
         return re.sub(r"\s+", " ", text.strip().lower().replace("’", "'").replace("‘", "'"))
-
-    @staticmethod
-    def _is_do_not_call(text: str) -> bool:
-        phrases = (
-            "do not call", "don't call", "dont call", "stop calling",
-            "no more calls", "मुझे फोन मत करना", "कॉल मत करना",
-        )
-        return any(phrase in text for phrase in phrases)
 
     @staticmethod
     def _expresses_cancel(text: str) -> bool:

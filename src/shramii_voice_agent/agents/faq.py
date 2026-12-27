@@ -7,12 +7,15 @@ from enum import StrEnum
 
 from shramii_voice_agent.domain.enums import HandoffReason
 from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever
+from shramii_voice_agent.safety import is_do_not_call, is_urgent, redact_pii, unsafe_input
 
 
 class FaqNextStep(StrEnum):
     ANSWER = "answer"
     ANSWER_AND_HANDOFF = "answer_and_handoff"
     HUMAN_HANDOFF = "human_handoff"
+    DO_NOT_CALL = "do_not_call"
+    URGENT_ISSUE = "urgent_issue"
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +44,20 @@ class FaqAgent:
             return self._handoff(question, HandoffReason.UNKNOWN_FAQ_ANSWER)
         if len(question) > 5000:
             return self._handoff(question[:5000], HandoffReason.UNKNOWN_FAQ_ANSWER)
+        if is_urgent(question):
+            return FaqAgentResult(
+                question=question, answer=None, source_id=None, source_title=None,
+                next_step=FaqNextStep.URGENT_ISSUE,
+                handoff_reason=HandoffReason.URGENT_ISSUE,
+            )
+        if is_do_not_call(question):
+            return FaqAgentResult(
+                question=question, answer=None, source_id=None, source_title=None,
+                next_step=FaqNextStep.DO_NOT_CALL,
+            )
+        if unsafe_input(question, context="faq") is not None:
+            return self._handoff(question, HandoffReason.UNKNOWN_FAQ_ANSWER)
+        question = redact_pii(question) or ""
         try:
             match = self._retriever.retrieve(question)
         except Exception:

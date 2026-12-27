@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
 from shramii_voice_agent.domain.enums import DetailField, HandoffReason, Language
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
+from shramii_voice_agent.safety import is_do_not_call, is_urgent, redact_pii, unsafe_input
 
 
 class StructuredDetailExtractor(Protocol):
@@ -22,6 +22,7 @@ class DetailNextStep(StrEnum):
     ASK_CLARIFICATION = "ask_clarification"
     READY_FOR_DECISION = "ready_for_decision"
     HUMAN_HANDOFF = "human_handoff"
+    DO_NOT_CALL = "do_not_call"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +77,22 @@ class DetailAgent:
                 "This may be an urgent safety issue. I’m referring it to a team member now.",
             )
 
+        if is_do_not_call(transcript):
+            return DetailAgentResult(
+                transcript_text=transcript, details=None,
+                next_step=DetailNextStep.DO_NOT_CALL,
+                message="Understood. We will not place further automated calls.",
+            )
+
+        if unsafe_input(transcript, context="details") is not None:
+            return self._handoff(
+                transcript, HandoffReason.UNCLEAR_DETAILS,
+                "I can only help with the appliance visit. A team member will follow up.",
+            )
+
+        transcript_text = redact_pii(transcript_text) or ""
+        transcript = transcript_text.strip()
+
         try:
             extracted = self._validated_extract(transcript)
         except Exception:
@@ -127,24 +144,17 @@ class DetailAgent:
         if not isinstance(supplied_uncertain, (list, tuple, set)):
             raise ValueError("uncertain_fields must be a collection")
         data["uncertain_fields"] = list(set(supplied_uncertain) | missing_fields)
+        for field_name in ("appliance_problem", "address_landmark", "preferred_slot_code"):
+            value = data.get(field_name)
+            if isinstance(value, str):
+                data[field_name] = redact_pii(value)
         if "language" not in data:
             data["language"] = Language.UNKNOWN
         return ExtractedVisitDetails.model_validate(data)
 
     @staticmethod
     def _is_urgent(transcript: str) -> bool:
-        normalized = transcript.casefold()
-        urgent_phrases = (
-            r"\bburning smell\b",
-            r"\bsmell of burning\b",
-            r"\bburning odor\b",
-            r"\bsmoke coming\b",
-            r"\bsparks?\b",
-            "जलने की गंध",
-            "धुआँ",
-            "चिंगारी",
-        )
-        return any(re.search(phrase, normalized) for phrase in urgent_phrases)
+        return is_urgent(transcript)
 
     @staticmethod
     def _clarification_message(fields: list[DetailField]) -> str:

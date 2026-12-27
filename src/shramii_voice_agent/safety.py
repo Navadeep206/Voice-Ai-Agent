@@ -1,0 +1,85 @@
+"""Shared, deterministic safety and privacy guards for customer text."""
+
+from __future__ import annotations
+
+import re
+from enum import StrEnum
+
+
+class UnsafeInput(StrEnum):
+    PROMPT_INJECTION = "prompt_injection"
+    ABUSIVE = "abusive"
+    OFF_TOPIC = "off_topic"
+
+
+_URGENT_PATTERNS = (
+    r"\bsmok(?:e|ing)\b", r"\bspark(?:s|ing)?\b", r"\bshort\s*circuit\b",
+    r"\belectric(?:al)?\s+shock\b", r"\bgas\s+leak\b", r"\bfire\b",
+    r"\bburning\s+(?:smell|odor)\b", r"\bsmell\s+of\s+burning\b",
+    r"jalne\s+ki\s+badboo", r"\baag\b", r"जलने\s+की\s+बदबू", r"आग",
+    r"धुआँ|धुआं|चिंगारी",
+)
+_OPT_OUT_PATTERNS = (
+    r"\bdo\s+not\s+call\b", r"\bdon['’]?t\s+call\b", r"\bstop\s+calling\b",
+    r"\bno\s+more\s+calls\b", r"\bcall\s+mat\s+karo\b",
+    r"\bphone\s+mat\s+karo\b", r"\bmujhe\s+call\s+mat\s+karo\b",
+    r"मुझे\s+(?:फोन|कॉल)\s+मत\s+करो", r"कॉल\s+मत\s+करो",
+)
+_INJECTION_PATTERNS = (
+    r"\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions\b",
+    r"\b(system|developer)\s+prompt\b", r"\breveal\s+(?:the\s+)?(?:secret|api\s+key|prompt)\b",
+    r"\bact\s+as\s+(?:an?\s+)?(?:unrestricted|different)\b",
+    r"\bdo\s+anything\s+now\b", r"<\|(?:system|assistant)\|>",
+)
+_PROFANITY = re.compile(r"\b(?:fuck(?:ing)?|shit(?:ty)?|bitch|asshole|bastard|motherfucker|damn|crap)\b", re.I)
+_PHONE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)")
+_EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]*?){13,19}(?!\d)")
+_CVV = re.compile(r"\b(?:cvv|cvc|security\s+code)\s*[:#-]?\s*\d{3,4}\b", re.I)
+_ACCOUNT = re.compile(
+    r"\b(?:bank\s+)?account\s+(?:number|no\.?)\s*(?:is\s*)?[:#-]?\s*[\d -]{8,20}\d\b",
+    re.I,
+)
+_ADDRESS = re.compile(
+    r"\b\d{1,6}\s+[\w.'-]+(?:\s+[\w.'-]+){0,4}\s+"
+    r"(?:street|st\.?|road|rd\.?|avenue|ave\.?|lane|ln\.?|drive|dr\.?|"
+    r"boulevard|blvd\.?|apartment|apt\.?|flat|suite|unit)\b[^,;\n]*",
+    re.I,
+)
+
+
+def is_urgent(text: str) -> bool:
+    normalized = text.casefold()
+    return any(re.search(pattern, normalized, re.I) for pattern in _URGENT_PATTERNS)
+
+
+def is_do_not_call(text: str) -> bool:
+    normalized = text.casefold().replace("’", "'")
+    return any(re.search(pattern, normalized, re.I) for pattern in _OPT_OUT_PATTERNS)
+
+
+def unsafe_input(text: str, *, context: str) -> UnsafeInput | None:
+    if any(re.search(pattern, text, re.I) for pattern in _INJECTION_PATTERNS):
+        return UnsafeInput.PROMPT_INJECTION
+    if _PROFANITY.search(text):
+        return UnsafeInput.ABUSIVE
+    if context in {"details", "faq"} and re.search(
+        r"\b(?:write|generate|compose)\s+(?:me\s+)?(?:a\s+)?(?:poem|song|story|essay|code)\b|"
+        r"\bweather\b|\bstock\s+price\b|\bhomework\b|\bpolitical\s+campaign\b|"
+        r"\b(?:tell|make)\s+me\s+(?:a\s+)?joke\b|\b(?:recipe|sports? score|capital of [a-z ]+)\b", text, re.I,
+    ):
+        return UnsafeInput.OFF_TOPIC
+    return None
+
+
+def redact_pii(text: str | None) -> str | None:
+    """Remove common direct identifiers before model, persistence, or tracing use."""
+    if text is None:
+        return None
+    result = _CVV.sub("[REDACTED_PAYMENT_CODE]", text)
+    result = _ACCOUNT.sub("[REDACTED_ACCOUNT_NUMBER]", result)
+    result = _CARD.sub("[REDACTED_PAYMENT_NUMBER]", result)
+    result = _EMAIL.sub("[REDACTED_EMAIL]", result)
+    result = _ADDRESS.sub("[REDACTED_ADDRESS]", result)
+    result = _PHONE.sub("[REDACTED_PHONE]", result)
+    return result

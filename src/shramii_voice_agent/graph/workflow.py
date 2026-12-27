@@ -16,6 +16,7 @@ from shramii_voice_agent.agents.faq import FaqAgent, FaqAgentResult, FaqNextStep
 from shramii_voice_agent.agents.scheduling import SchedulePlanEntry, SchedulePlanner, ScheduleRequest
 from shramii_voice_agent.domain.enums import HandoffReason
 from shramii_voice_agent.domain.models import ScheduleAssignmentRecord, ServiceSlotRecord
+from shramii_voice_agent.safety import redact_pii
 
 
 class WorkflowOperation(StrEnum):
@@ -87,6 +88,45 @@ class WorkflowAuditSink(Protocol):
     ) -> None: ...
 
 
+class _PrivacySafeGraph:
+    """Sanitize user text before LangGraph creates a trace for the invocation."""
+
+    def __init__(self, graph) -> None:
+        self._graph = graph
+
+    def invoke(self, input, config=None, **kwargs):
+        return self._graph.invoke(_redact_state(input), config=config, **kwargs)
+
+    async def ainvoke(self, input, config=None, **kwargs):
+        return await self._graph.ainvoke(_redact_state(input), config=config, **kwargs)
+
+    def stream(self, input, config=None, **kwargs):
+        return self._graph.stream(_redact_state(input), config=config, **kwargs)
+
+    async def astream(self, input, config=None, **kwargs):
+        async for item in self._graph.astream(_redact_state(input), config=config, **kwargs):
+            yield item
+
+    def batch(self, inputs, config=None, **kwargs):
+        return self._graph.batch([_redact_state(item) for item in inputs], config=config, **kwargs)
+
+    async def abatch(self, inputs, config=None, **kwargs):
+        return await self._graph.abatch([_redact_state(item) for item in inputs], config=config, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._graph, name)
+
+
+def _redact_state(input):
+    if not isinstance(input, dict):
+        return input
+    text_keys = {"menu_response", "follow_up_text", "detail_transcript", "faq_question"}
+    return {
+        key: redact_pii(value) if key in text_keys and isinstance(value, str) else value
+        for key, value in input.items()
+    }
+
+
 def build_voice_graph(services: WorkflowServices):
     """Build a fresh graph for one interaction using the installed LangGraph API."""
 
@@ -146,6 +186,11 @@ def build_voice_graph(services: WorkflowServices):
 
     def details(state: VoiceWorkflowState) -> dict[str, object]:
         result = services.details.process(state.get("detail_transcript", ""))
+        if result.next_step == DetailNextStep.DO_NOT_CALL:
+            call_result = services.calling.handle_external_opt_out(result.transcript_text)
+            if services.persistence is not None:
+                services.persistence.record_call(call_result)
+            return {"detail_result": result, "call_result": call_result}
         if services.persistence is not None:
             services.persistence.record_details(
                 services.calling.interaction_id,
@@ -204,6 +249,11 @@ def build_voice_graph(services: WorkflowServices):
 
     def faq(state: VoiceWorkflowState) -> dict[str, object]:
         result = services.faq.answer(state.get("faq_question", ""))
+        if result.next_step == FaqNextStep.DO_NOT_CALL:
+            call_result = services.calling.handle_external_opt_out(result.question)
+            if services.persistence is not None:
+                services.persistence.record_call(call_result)
+            return {"faq_result": result, "call_result": call_result}
         if services.persistence is not None:
             services.persistence.record_faq(
                 services.calling.interaction_id,
@@ -221,6 +271,8 @@ def build_voice_graph(services: WorkflowServices):
 
     def faq_route(state: VoiceWorkflowState) -> str:
         result = state["faq_result"]
+        if result.next_step == FaqNextStep.DO_NOT_CALL:
+            return "end"
         return "handoff" if result.next_step != FaqNextStep.ANSWER else "end"
 
     def schedule(state: VoiceWorkflowState) -> dict[str, object]:
@@ -286,7 +338,7 @@ def build_voice_graph(services: WorkflowServices):
     graph.add_conditional_edges("faq", faq_route, {"handoff": "handoff", "end": END})
     graph.add_conditional_edges("schedule", schedule_route, {"handoff": "handoff", "end": END})
     graph.add_edge("handoff", END)
-    return graph.compile()
+    return _PrivacySafeGraph(graph.compile())
 
 
 def _handoff_update(reason: HandoffReason, message: str) -> dict[str, object]:

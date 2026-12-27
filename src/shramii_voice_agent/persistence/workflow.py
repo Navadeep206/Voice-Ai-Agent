@@ -18,6 +18,7 @@ from shramii_voice_agent.domain.enums import (
 from shramii_voice_agent.domain.models import DecisionRecord, InteractionEventRecord
 from shramii_voice_agent.persistence.mongodb import MongoEventRepository
 from shramii_voice_agent.persistence.postgres import PostgresRepository, ScheduleSnapshot
+from shramii_voice_agent.safety import redact_pii
 
 
 class WorkflowPersistence:
@@ -50,7 +51,7 @@ class WorkflowPersistence:
             visit_id=response.visit_id,
             event_type=InteractionEventType.CALL_RESPONSE,
             occurred_at=response.occurred_at,
-            transcript_text=result.transcript_text,
+            transcript_text=redact_pii(result.transcript_text),
             call_outcome=response.outcome,
             selected_option=response.selected_option,
         )
@@ -63,6 +64,7 @@ class WorkflowPersistence:
                 f"call:{response.attempt_number}",
                 result.handoff_reason,
                 result.message,
+                urgency=_urgency_for_reason(result.handoff_reason),
             )
 
     def record_details(
@@ -75,15 +77,15 @@ class WorkflowPersistence:
         if result.details is not None:
             event = InteractionEventRecord(
                 schema_version=1,
-                event_id=_event_id(interaction_id, f"details:{visit_id}:{result.transcript_text}"),
+                event_id=_event_id(interaction_id, f"details:{visit_id}:{redact_pii(result.transcript_text)}"),
                 interaction_id=interaction_id,
                 customer_id=customer_id,
                 visit_id=visit_id,
                 event_type=InteractionEventType.DETAIL_EXTRACTED,
                 occurred_at=datetime.now(timezone.utc),
-                transcript_text=result.transcript_text,
+                transcript_text=redact_pii(result.transcript_text),
                 language=result.details.language,
-                extracted_details=result.details,
+                extracted_details=_redact_details(result.details),
             )
             self._mongo.record_event(event)
         elif result.next_step == DetailNextStep.HUMAN_HANDOFF:
@@ -91,10 +93,10 @@ class WorkflowPersistence:
                 interaction_id,
                 customer_id,
                 visit_id,
-                f"details:{visit_id}:{result.transcript_text}",
+                f"details:{visit_id}:{redact_pii(result.transcript_text)}",
                 result.handoff_reason or HandoffReason.UNCLEAR_DETAILS,
                 result.message,
-                transcript_text=result.transcript_text,
+                transcript_text=redact_pii(result.transcript_text),
                 urgency=(
                     Urgency.URGENT
                     if result.handoff_reason == HandoffReason.URGENT_ISSUE
@@ -108,13 +110,13 @@ class WorkflowPersistence:
             )
             self._mongo.record_event(InteractionEventRecord(
                 schema_version=1,
-                event_id=_event_id(interaction_id, f"details:{visit_id}:{result.transcript_text}"),
+                event_id=_event_id(interaction_id, f"details:{visit_id}:{redact_pii(result.transcript_text)}"),
                 interaction_id=interaction_id,
                 customer_id=customer_id,
                 visit_id=visit_id,
                 event_type=InteractionEventType.AGENT_DECISION,
                 occurred_at=datetime.now(timezone.utc),
-                transcript_text=result.transcript_text,
+                transcript_text=redact_pii(result.transcript_text),
                 decision=decision,
             ))
 
@@ -127,23 +129,24 @@ class WorkflowPersistence:
     ) -> None:
         self._mongo.record_event(InteractionEventRecord(
             schema_version=1,
-            event_id=_event_id(interaction_id, f"faq:{result.question}:{result.next_step.value}"),
+            event_id=_event_id(interaction_id, f"faq:{redact_pii(result.question)}:{result.next_step.value}"),
             interaction_id=interaction_id,
             customer_id=customer_id,
             visit_id=visit_id,
             event_type=InteractionEventType.FAQ_LOOKUP,
             occurred_at=datetime.now(timezone.utc),
-            transcript_text=result.question,
+            transcript_text=redact_pii(result.question),
         ))
         if result.next_step != FaqNextStep.ANSWER:
             self._record_handoff(
                 interaction_id,
                 customer_id,
                 visit_id,
-                f"faq:{result.question}:{result.next_step.value}",
+                f"faq:{redact_pii(result.question)}:{result.next_step.value}",
                 result.handoff_reason or HandoffReason.UNKNOWN_FAQ_ANSWER,
                 result.answer or "A team member will follow up about this question.",
-                transcript_text=result.question,
+                transcript_text=redact_pii(result.question),
+                urgency=_urgency_for_reason(result.handoff_reason),
             )
 
     def record_schedule(
@@ -224,3 +227,15 @@ class WorkflowPersistence:
 
 def _event_id(interaction_id: UUID, key: str) -> UUID:
     return uuid5(interaction_id, key)
+
+
+def _urgency_for_reason(reason: HandoffReason | None) -> Urgency:
+    return Urgency.URGENT if reason == HandoffReason.URGENT_ISSUE else Urgency.ROUTINE
+
+
+def _redact_details(details):
+    values = details.model_dump(mode="python")
+    for field_name in ("appliance_problem", "address_landmark", "preferred_slot_code"):
+        if isinstance(values.get(field_name), str):
+            values[field_name] = redact_pii(values[field_name])
+    return type(details).model_validate(values)
