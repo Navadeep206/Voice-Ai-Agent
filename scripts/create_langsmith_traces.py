@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import date, time
+from datetime import date, time as datetime_time
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -61,8 +61,8 @@ def _successful_input() -> dict[str, object]:
         technician_id=UUID("20000000-0000-4000-8000-000000000001"),
         service_date=SERVICE_DATE,
         slot_code="morning-1",
-        starts_at=time(9),
-        ends_at=time(10),
+        starts_at=datetime_time(9),
+        ends_at=datetime_time(10),
     )
     return {
         "operation": "call_menu",

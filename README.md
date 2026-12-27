@@ -113,7 +113,10 @@ and any wait-list assignments to PostgreSQL and MongoDB. The optional
 `scripts/create_langsmith_traces.py` script runs a real Gemini detail extraction
 through the `call_menu -> details -> schedule` graph and creates a second
 expected routing-failure trace. It requires valid Gemini and LangSmith keys and
-tracing enabled. The script prints direct trace URLs for assignment evidence.
+tracing enabled. Set `LANGSMITH_ENDPOINT` to match your LangSmith web app's
+region (for example, `https://aws.api.smith.langchain.com` for
+`aws.smith.langchain.com`). The script prints direct trace URLs for assignment
+evidence.
 
 The assignment does not provide verified repair amounts. The price source
 therefore keeps pricing questions in a human handoff; adding sample numbers
