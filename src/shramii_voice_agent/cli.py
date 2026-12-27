@@ -149,33 +149,34 @@ def _schedule_state(
 
 
 def _print_result(result: dict[str, object]) -> None:
-    printed_faq_answer: str | None = None
+    printed_messages: set[str] = set()
+
+    def print_once(message: str) -> None:
+        if message not in printed_messages:
+            print(message)
+            printed_messages.add(message)
+
     for key in ("call_result", "detail_result", "faq_result", "schedule_result"):
         value = result.get(key)
         if value is None:
             continue
         if key == "call_result":
             print(f"Call outcome: {value.response.outcome.value}")
-            print(value.message)
+            print_once(value.message)
         elif key == "detail_result":
             if value.details is not None:
                 print("Extracted details:")
                 print(value.details.model_dump_json(indent=2))
-            print(value.message)
+            print_once(value.message)
         elif key == "faq_result":
-            printed_faq_answer = value.answer or (
-                "That information is not available in the current FAQ."
-            )
-            print(printed_faq_answer)
+            print_once(value.answer or "That information is not available in the current FAQ.")
         else:
             for entry in value:
                 print(f"Decision: {entry.decision.action.value} — {entry.decision.reason}")
 
     if "handoff_reason" in result:
         print(f"Human follow-up: {result['handoff_reason'].value}")
-        handoff_message = result["handoff_message"]
-        if handoff_message != printed_faq_answer:
-            print(handoff_message)
+        print_once(result["handoff_message"])
 
 
 def _run_batch_demo(persistence) -> int:
