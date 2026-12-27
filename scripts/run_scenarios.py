@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 from uuid import UUID
@@ -49,6 +49,7 @@ class _LiveUsage:
     document_embedding_batches: int = 0
     query_embeddings: int = 0
     synthesized_answers: int = 0
+    embedding_failures: list[str] = field(default_factory=list)
 
 
 class _ObservedExtractor:
@@ -62,17 +63,34 @@ class _ObservedExtractor:
 
 
 class _ObservedEmbedder:
-    def __init__(self, embedder: TextEmbedder, usage: _LiveUsage) -> None:
+    def __init__(
+        self, embedder: TextEmbedder, usage: _LiveUsage, *, api_key: str
+    ) -> None:
         self._embedder = embedder
         self._usage = usage
+        self._api_key = api_key
+
+    def _record_failure(self, operation: str, exc: Exception) -> None:
+        detail = str(exc).replace(self._api_key, "[REDACTED]")
+        self._usage.embedding_failures.append(
+            f"{operation}: {type(exc).__name__}: {detail}"
+        )
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        vectors = self._embedder.embed_documents(texts)
+        try:
+            vectors = self._embedder.embed_documents(texts)
+        except Exception as exc:
+            self._record_failure("document embedding", exc)
+            raise
         self._usage.document_embedding_batches += 1
         return vectors
 
     def embed_query(self, text: str) -> list[float]:
-        vector = self._embedder.embed_query(text)
+        try:
+            vector = self._embedder.embed_query(text)
+        except Exception as exc:
+            self._record_failure("query embedding", exc)
+            raise
         self._usage.query_embeddings += 1
         return vector
 
@@ -162,6 +180,7 @@ def _live_agents() -> _ScenarioAgents:
             api_key=config.api_key,
         ),
         usage,
+        api_key=config.api_key,
     )
     query_embedder = _ObservedEmbedder(
         GoogleGenerativeAIEmbeddings(
@@ -170,6 +189,7 @@ def _live_agents() -> _ScenarioAgents:
             api_key=config.api_key,
         ),
         usage,
+        api_key=config.api_key,
     )
     vector_index = HybridKnowledgeIndex(
         list(local.chunks),
@@ -299,8 +319,10 @@ def run_scenarios(*, live_gemini: bool = False) -> list[tuple[str, str, str]]:
             agents.live_usage.document_embedding_batches == 0
             or agents.live_usage.query_embeddings == 0
         ):
+            details = "; ".join(agents.live_usage.embedding_failures)
             raise SystemExit(
-                "Live Gemini vector retrieval failed. Check API connectivity and the local Gemini key."
+                "Live Gemini vector retrieval failed. "
+                + (details if details else "No embedding request completed successfully.")
             )
         if faq_result.next_step != FaqNextStep.ANSWER or faq_result.source_id != "faq":
             raise SystemExit(
