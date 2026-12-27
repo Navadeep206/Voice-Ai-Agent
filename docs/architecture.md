@@ -8,7 +8,7 @@ Describe the boundaries and data flow implemented by the Shramii Voice AI Agent.
 
 - **Language and interface:** Python 3.11 or newer, with a local command-line text simulation as the demo entry point. The simulation accepts a typed response or transcript and does not place phone calls.
 - **Workflow:** LangGraph owns workflow state, node transitions, and conditional routing. It does not own database query details or customer-facing prompt text.
-- **Agent logic:** Keep calling, detail extraction, scheduling decisions, and FAQ retrieval in focused modules. LangChain is the model/prompt/structured-output boundary for model-backed behavior.
+- **Agent logic:** Keep calling, detail extraction, scheduling decisions, and FAQ retrieval/answer policy in focused modules. LangChain is the model, prompt, vector-store, and structured-output boundary for model-backed behavior.
 - **Data contracts:** Use Pydantic 2 at the domain boundaries to validate agent input/output and serialize the shared JSON shapes.
 - **Model boundary:** Keep LangChain model construction and structured-output adapters in `llm/`; agent modules own task-specific decisions and call that boundary.
 - **Data:** PostgreSQL is the source of truth for customers, visits, technicians, waiting-list entries, responses, and schedule assignments. MongoDB stores flexible transcripts, extracted payloads, and decision/handoff records.
@@ -57,7 +57,7 @@ flowchart TD
 
 The graph coordinates one interaction at a time. Each run carries an interaction identifier and customer/visit identifiers; the graph itself has no checkpoint store, so its in-memory calling state does not survive a process restart. Persistence event IDs are stable for supported retries. Agent results are explicit values; graph routing examines status and confidence fields rather than parsing user-facing prose.
 
-The CLI loads the PostgreSQL schedule snapshot only after detail extraction is complete. Clarification turns do not need technician or wait-list data. Static FAQ and price-list content is loaded once per process, while lexical chunk tokens and successful semantic document vectors are cached with their respective index objects.
+The CLI loads the PostgreSQL schedule snapshot only after detail extraction is complete. Clarification turns do not need technician or wait-list data. Static FAQ and price-list content is loaded once per process. With Gemini configured, document embeddings populate a process-local LangChain vector store and retrieved passages feed grounded FAQ answer synthesis. Without Gemini, cached lexical chunk tokens support deterministic source-text answers.
 
 ## Failure boundaries
 

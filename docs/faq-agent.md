@@ -12,17 +12,27 @@ the sample values are never presented as actual customer pricing.
 
 `LocalKnowledgeIndex` splits Markdown by headings and ranks passages using
 synonym-normalized token overlap. When `GEMINI_API_KEY` is configured, the CLI
-uses `HybridKnowledgeIndex`: Gemini document/query embeddings provide semantic
-ranking, lexical overlap helps disambiguate small source collections, and
-embedding failures fall back to the local index. `FaqAgent` returns the matched
-source passage as-is; it does not generate or expand an answer. Empty,
-unsupported, low-match, or failed retrievals return no answer and a typed
-handoff reason. A passage can also provide a supported answer and request a
-human follow-up, as the price-list source does. The caller can persist the
-question, source reference, result, and handoff through the interaction event
-boundary.
+uses `HybridKnowledgeIndex`: Gemini document/query embeddings index the chunks
+in LangChain's `InMemoryVectorStore`, semantic similarity retrieves the top
+passages, and lexical overlap helps disambiguate the small source collection.
+The vector index is built once per process and reused; embedding failures fall
+back to the deterministic local index.
 
-The FAQ agent depends on the `KnowledgeRetriever` protocol, so retrieval can be
-changed without altering answer policy. Without a Gemini key, retrieval stays
-deterministic and local. With Gemini configured, the source passages and FAQ
-question are sent to the embedding API; use synthetic questions in this demo.
+After a supported passage clears the retrieval threshold, the optional Gemini
+FAQ synthesizer uses a LangChain prompt and Pydantic structured output to phrase
+a concise answer from that passage only. The prompt treats the question as
+untrusted data. The source passage, source title, and handoff decision remain
+attached to the result. Passages that require a human follow-up stay verbatim so
+the model cannot weaken their price or policy caveats. If generation fails or
+returns invalid output for an ordinary FAQ, the retrieved source text is used.
+Empty, unsupported, low-match, or failed retrievals return no answer and a
+typed handoff reason. The caller can persist the question, source reference,
+result, and handoff through the interaction event boundary.
+
+The FAQ agent depends on the `KnowledgeRetriever` protocol and an optional
+`FaqAnswerSynthesizer` protocol, so either stage can be replaced without
+changing FAQ safety policy. Without a Gemini key, both stages stay local and
+deterministic, returning source passages as answers. With Gemini configured,
+the source passages are sent to the embedding API and a retrieved passage plus
+the synthetic customer question are sent to the chat model; use synthetic
+questions in this demo.

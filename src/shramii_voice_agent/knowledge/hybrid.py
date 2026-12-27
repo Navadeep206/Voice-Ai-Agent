@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Protocol
+
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+from langchain_core.vectorstores import InMemoryVectorStore
 
 from shramii_voice_agent.knowledge.retrieval import (
     KnowledgeChunk,
@@ -17,11 +22,29 @@ class TextEmbedder(Protocol):
     def embed_query(self, text: str) -> list[float]: ...
 
 
+class _SplitTaskEmbeddings(Embeddings):
+    """Adapt separate document/query embedding tasks to LangChain's vector store."""
+
+    def __init__(
+        self,
+        document_embedder: TextEmbedder,
+        query_embedder: TextEmbedder,
+    ) -> None:
+        self._document_embedder = document_embedder
+        self._query_embedder = query_embedder
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._document_embedder.embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._query_embedder.embed_query(text)
+
+
 class HybridKnowledgeIndex:
     """Rank local source chunks by Gemini cosine similarity and lexical overlap.
 
-    Embeddings are cached for the life of this small index. If the embedding
-    service fails, the existing deterministic local retriever remains available.
+    Source chunks are indexed in LangChain's in-memory vector store. If the
+    embedding service fails, the deterministic local retriever remains available.
     """
 
     def __init__(
@@ -33,32 +56,45 @@ class HybridKnowledgeIndex:
     ) -> None:
         self._chunks = tuple(chunks)
         self._lexical = LocalKnowledgeIndex(chunks)
-        self._document_embedder = document_embedder
-        self._query_embedder = query_embedder
-        self._document_vectors: tuple[tuple[float, ...], ...] | None = None
+        self._vector_store = InMemoryVectorStore(
+            _SplitTaskEmbeddings(document_embedder, query_embedder)
+        )
+        self._vector_store_ready = False
 
     def retrieve(self, question: str) -> RetrievalResult | None:
         lexical_result = self._lexical.retrieve(question)
         if lexical_result is not None and lexical_result.score >= 0.75:
             return lexical_result
         try:
-            vectors = self._document_vectors
-            if vectors is None:
+            if not self._vector_store_ready:
                 documents = [f"{chunk.title}\n{chunk.text}" for chunk in self._chunks]
-                vectors = tuple(tuple(vector) for vector in self._document_embedder.embed_documents(documents))
-                if len(vectors) != len(self._chunks) or any(not vector for vector in vectors):
-                    raise ValueError("embedding service returned an incomplete document index")
-                self._document_vectors = vectors
-            query_vector = tuple(self._query_embedder.embed_query(question))
+                self._vector_store.add_documents(
+                    [
+                        Document(
+                            page_content=text,
+                            metadata={"chunk_index": index},
+                            id=f"knowledge-chunk-{index}",
+                        )
+                        for index, text in enumerate(documents)
+                    ]
+                )
+                self._vector_store_ready = True
+            query_vector = self._vector_store.embedding.embed_query(question)
             if not query_vector:
                 raise ValueError("embedding service returned an empty query vector")
-            semantic_scores = [self._cosine(query_vector, vector) for vector in vectors]
+            vector_matches = self._vector_store.similarity_search_with_score_by_vector(
+                query_vector, k=min(2, len(self._chunks))
+            )
+            if not vector_matches:
+                return lexical_result
         except Exception:
             return lexical_result
 
-        ranked = sorted(enumerate(semantic_scores), key=lambda item: item[1], reverse=True)
-        best_index, best_semantic = ranked[0]
-        second_semantic = ranked[1][1] if len(ranked) > 1 else -1.0
+        best_document, best_semantic = vector_matches[0]
+        best_index = int(best_document.metadata["chunk_index"])
+        second_semantic = vector_matches[1][1] if len(vector_matches) > 1 else -1.0
+        if not isfinite(best_semantic) or not isfinite(second_semantic):
+            return lexical_result
         if best_semantic < 0.55:
             return lexical_result
         if best_semantic - second_semantic < 0.015:
@@ -75,13 +111,3 @@ class HybridKnowledgeIndex:
         if lexical_result is not None and lexical_result.chunk == chunk:
             score = max(score, lexical_result.score)
         return RetrievalResult(chunk, score)
-
-    @staticmethod
-    def _cosine(left: tuple[float, ...], right: tuple[float, ...]) -> float:
-        if len(left) != len(right):
-            raise ValueError("embedding vector dimensions do not match")
-        left_norm = sum(value * value for value in left) ** 0.5
-        right_norm = sum(value * value for value in right) ** 0.5
-        if not left_norm or not right_norm:
-            return 0.0
-        return sum(a * b for a, b in zip(left, right, strict=True)) / (left_norm * right_norm)

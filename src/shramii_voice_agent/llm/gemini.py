@@ -4,6 +4,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from shramii_voice_agent.llm.config import GeminiModelConfig
 from shramii_voice_agent.llm.detail_extractor import LangChainDetailExtractor
+from shramii_voice_agent.llm.faq_synthesis import LangChainFaqAnswerSynthesizer
 
 
 def create_gemini_detail_extractor(
@@ -17,3 +18,16 @@ def create_gemini_detail_extractor(
         max_retries=1,
     )
     return LangChainDetailExtractor(model)
+
+
+def create_gemini_faq_synthesizer(
+    config: GeminiModelConfig,
+) -> LangChainFaqAnswerSynthesizer:
+    """Build the optional Gemini adapter used after FAQ retrieval succeeds."""
+    model = ChatGoogleGenerativeAI(
+        model=config.model_name,
+        api_key=config.api_key,
+        timeout=20,
+        max_retries=1,
+    )
+    return LangChainFaqAnswerSynthesizer(model)

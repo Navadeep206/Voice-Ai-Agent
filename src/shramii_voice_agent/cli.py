@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 
 from shramii_voice_agent.agents.calling import CALL_MENU, CallingAgent
 from shramii_voice_agent.agents.details import DetailAgent, DetailNextStep
-from shramii_voice_agent.agents.faq import FaqAgent
+from shramii_voice_agent.agents.faq import FaqAgent, FaqAnswerSynthesizer
 from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
 from shramii_voice_agent.domain.enums import HandoffReason, Language, VisitStatus
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
@@ -24,6 +24,7 @@ from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_gra
 from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever, LocalKnowledgeIndex
 from shramii_voice_agent.llm.config import GeminiModelConfig
 from shramii_voice_agent.llm.gemini import create_gemini_detail_extractor
+from shramii_voice_agent.llm.gemini import create_gemini_faq_synthesizer
 from shramii_voice_agent.persistence.factory import create_workflow_persistence
 from shramii_voice_agent.persistence.postgres import ScheduleSnapshot
 
@@ -75,6 +76,21 @@ def _detail_agent(*, batch_slot_code: str | None = None) -> DetailAgent:
 
 
 @lru_cache(maxsize=1)
+def _faq_synthesizer() -> FaqAnswerSynthesizer | None:
+    if not os.environ.get("GEMINI_API_KEY", "").strip():
+        return None
+    try:
+        return create_gemini_faq_synthesizer(GeminiModelConfig.from_environment())
+    except Exception as exc:
+        warnings.warn(
+            f"Gemini FAQ synthesis unavailable; retrieved source text will be used: {exc}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+
+
+@lru_cache(maxsize=1)
 def _knowledge_index() -> KnowledgeRetriever:
     project_root = Path(__file__).resolve().parents[2]
     lexical = LocalKnowledgeIndex.from_files([
@@ -120,7 +136,7 @@ def _services(
             visit_id=visit_id,
         ),
         details=_detail_agent(batch_slot_code=batch_slot_code),
-        faq=FaqAgent(_knowledge_index()),
+        faq=FaqAgent(_knowledge_index(), synthesizer=_faq_synthesizer()),
         scheduler=SchedulePlanner(),
         persistence=persistence,
     )

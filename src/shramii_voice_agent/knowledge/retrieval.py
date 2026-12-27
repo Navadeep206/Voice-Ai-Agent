@@ -23,7 +23,7 @@ class RetrievalResult:
 
 
 class KnowledgeRetriever(Protocol):
-    """Interface used by the FAQ agent; future vector retrieval can implement it."""
+    """Interface shared by local lexical and semantic vector retrievers."""
 
     def retrieve(self, question: str) -> RetrievalResult | None:
         """Return the best supported source passage, if one matches."""

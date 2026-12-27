@@ -12,6 +12,19 @@ class _BrokenRetriever:
         raise RuntimeError("index unavailable")
 
 
+class _AnswerSynthesizer:
+    def __init__(self, answer: str = "A visit can be rescheduled by request.", error: bool = False):
+        self.answer = answer
+        self.error = error
+        self.calls = []
+
+    def synthesize(self, question, passage, *, requires_handoff):
+        self.calls.append((question, passage, requires_handoff))
+        if self.error:
+            raise RuntimeError("Gemini unavailable")
+        return self.answer
+
+
 class _Embedder:
     def __init__(self, vectors, *, error: bool = False) -> None:
         self.vectors = vectors
@@ -39,6 +52,38 @@ class FaqAgentTests(unittest.TestCase):
         result = FaqAgent(self.index).answer("Can I reschedule my visit?")
         self.assertEqual(result.next_step, FaqNextStep.ANSWER)
         self.assertIn("rescheduled", result.answer)
+
+    def test_synthesized_answer_uses_retrieved_passage_and_keeps_source_metadata(self) -> None:
+        synthesizer = _AnswerSynthesizer("You can request a new visit time.")
+
+        result = FaqAgent(self.index, synthesizer=synthesizer).answer(
+            "Can I move my appointment?"
+        )
+
+        self.assertEqual(result.answer, "You can request a new visit time.")
+        self.assertEqual(result.source_title, "Visit changes")
+        self.assertEqual(synthesizer.calls[0][1], "A visit can be rescheduled by request.")
+        self.assertFalse(synthesizer.calls[0][2])
+
+    def test_synthesis_failure_falls_back_to_retrieved_source_text(self) -> None:
+        result = FaqAgent(
+            self.index,
+            synthesizer=_AnswerSynthesizer(error=True),
+        ).answer("Can I reschedule my visit?")
+
+        self.assertEqual(result.answer, "A visit can be rescheduled by request.")
+        self.assertEqual(result.next_step, FaqNextStep.ANSWER)
+
+    def test_handoff_passage_stays_verbatim_instead_of_being_rephrased(self) -> None:
+        synthesizer = _AnswerSynthesizer("The repair price is confirmed.")
+
+        result = FaqAgent(self.index, synthesizer=synthesizer).answer(
+            "How much is the repair price?"
+        )
+
+        self.assertEqual(result.next_step, FaqNextStep.ANSWER_AND_HANDOFF)
+        self.assertEqual(result.answer, self.index.chunks[1].text)
+        self.assertEqual(synthesizer.calls, [])
 
     def test_hindi_price_and_reschedule_queries_match_english_sources(self) -> None:
         knowledge_dir = Path(__file__).resolve().parents[1] / "data/knowledge"

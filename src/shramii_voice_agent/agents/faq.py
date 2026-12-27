@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Protocol
 
 from shramii_voice_agent.domain.enums import HandoffReason
 from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever
@@ -28,14 +29,27 @@ class FaqAgentResult:
     handoff_reason: HandoffReason | None = None
 
 
-class FaqAgent:
-    """Return extractive answers; unsupported or failed retrievals go to a human."""
+class FaqAnswerSynthesizer(Protocol):
+    """Create a short answer using one retrieved, project-owned passage."""
 
-    def __init__(self, retriever: KnowledgeRetriever, *, minimum_score: float = 0.34) -> None:
+    def synthesize(self, question: str, passage: str, *, requires_handoff: bool) -> str: ...
+
+
+class FaqAgent:
+    """Answer from retrieved sources; unsupported or failed retrievals go to a human."""
+
+    def __init__(
+        self,
+        retriever: KnowledgeRetriever,
+        *,
+        minimum_score: float = 0.34,
+        synthesizer: FaqAnswerSynthesizer | None = None,
+    ) -> None:
         if not 0 <= minimum_score <= 1:
             raise ValueError("minimum_score must be between 0 and 1")
         self._retriever = retriever
         self._minimum_score = minimum_score
+        self._synthesizer = synthesizer
 
     def answer(self, question: str) -> FaqAgentResult:
         if not isinstance(question, str):
@@ -64,9 +78,22 @@ class FaqAgent:
             return self._handoff(question, HandoffReason.TECHNICAL_FAILURE)
         if match is None or match.score < self._minimum_score:
             return self._handoff(question, HandoffReason.UNKNOWN_FAQ_ANSWER)
+        answer = match.chunk.text
+        if self._synthesizer is not None and not match.chunk.requires_human_handoff:
+            try:
+                generated = self._synthesizer.synthesize(
+                    question,
+                    match.chunk.text,
+                    requires_handoff=match.chunk.requires_human_handoff,
+                ).strip()
+                if generated and len(generated) <= 1200:
+                    answer = generated
+            except Exception:
+                # Keep the retrieved source passage available if generation fails.
+                pass
         return FaqAgentResult(
             question=question,
-            answer=match.chunk.text,
+            answer=answer,
             source_id=match.chunk.source_id,
             source_title=match.chunk.title,
             next_step=(

@@ -9,7 +9,7 @@ A modular Python demo for appliance-service calls. It confirms or reschedules vi
 - Handles confirm, cancel, reschedule, no-answer, and do-not-call responses.
 - Extracts the appliance issue, nearby landmark, preferred slot, and language with Gemini structured output.
 - Asks for clarification when required details are missing and hands unsafe or urgent cases to a person.
-- Answers FAQ questions from local knowledge files, with lexical retrieval and optional Gemini semantic ranking.
+- Answers FAQs with lexical fallback, a Gemini-embedded LangChain vector store, and optional grounded Gemini synthesis from retrieved source passages.
 - Plans technician assignments while guarding against double-booking.
 - Optionally persists relational booking state in PostgreSQL and interaction events in MongoDB.
 
@@ -38,7 +38,7 @@ Example detail input:
 My refrigerator is not cooling, near Lotus Park, morning-1
 ```
 
-The detail extractor needs `GEMINI_API_KEY`. Without a working Gemini connection, the app fails safely to human follow-up instead of inventing repair details. FAQ lookup and deterministic scenarios can run without a Gemini key.
+The detail extractor needs `GEMINI_API_KEY`. Without a working Gemini connection, the app fails safely to human follow-up instead of inventing repair details. FAQ lookup falls back to local lexical retrieval and source text when Gemini is unavailable; deterministic scenarios can run without a Gemini key.
 
 ## Run modes
 
@@ -158,7 +158,7 @@ Copy `.env.example` to `.env`. Keep `.env` local and never commit credentials.
 
 | Variable | Purpose | Required for |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Gemini API credential | Live detail extraction and semantic FAQ embeddings |
+| `GEMINI_API_KEY` | Gemini API credential | Live detail extraction, FAQ embeddings, and grounded FAQ answer synthesis |
 | `SHRAMII_GEMINI_MODEL` | Gemini model name (default: `gemini-2.5-flash`) | Gemini features |
 | `POSTGRES_DSN` | PostgreSQL connection string | Any `--persist` command |
 | `SHRAMII_SERVICE_DATE` | Demo service date in `YYYY-MM-DD` format; defaults to tomorrow (the seed uses the database local date) | Persistent schedule, batch, and inspection commands |
