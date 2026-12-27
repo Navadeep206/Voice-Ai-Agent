@@ -28,9 +28,13 @@ class _Extractor:
 class _Postgres:
     def __init__(self):
         self.responses = []
+        self.human_handoffs = []
 
     def record_call_response(self, response):
         self.responses.append(response)
+
+    def mark_visit_needs_human(self, visit_id):
+        self.human_handoffs.append(visit_id)
 
 
 class _Mongo:
@@ -103,6 +107,15 @@ class GuardrailTests(unittest.TestCase):
             "LG fridge model 2024-12345 is leaking",
         )
         self.assertEqual(redact_pii("Mobile: 98765 43210"), "Mobile: [REDACTED_PHONE]")
+
+    def test_redaction_preserves_landmark_followed_by_indian_pin_code(self):
+        extractor = _Extractor()
+        result = DetailAgent(extractor).process(
+            "Fridge is leaking near Lotus Park 560001, morning-1"
+        )
+
+        self.assertEqual(result.next_step, DetailNextStep.READY_FOR_DECISION)
+        self.assertIn("near Lotus Park 560001", extractor.inputs[0])
 
     def test_repair_language_is_not_mistaken_for_abuse_or_off_topic(self):
         self.assertIsNone(unsafe_input("My washing machine has a damn leak", context="details"))

@@ -68,7 +68,7 @@ _INDIAN_UNIT = re.compile(
     re.I,
 )
 _INDIAN_LOCALITY_ADDRESS = re.compile(
-    r"\b(?:address\s+is|near|opposite|opp\.?|behind)\s+"
+    r"\baddress\s+(?:is\s+|:\s*)"
     r"[\w./#-]+(?:[\s,]+[\w.'/-]+){0,7}[\s,]+[1-9]\d{5}\b",
     re.I,
 )

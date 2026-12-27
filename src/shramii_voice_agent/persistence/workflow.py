@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from threading import Lock
 from uuid import UUID, uuid5
 
 from shramii_voice_agent.agents.calling import CallingAgentResult
@@ -32,8 +31,6 @@ class WorkflowPersistence:
     ) -> None:
         self._postgres = postgres
         self._mongo = mongo
-        self._faq_attempts: dict[UUID, int] = {}
-        self._faq_attempts_lock = Lock()
 
     def is_do_not_call(self, customer_id: UUID) -> bool:
         """Return the durable opt-out state before a new automated interaction."""
@@ -155,16 +152,12 @@ class WorkflowPersistence:
         visit_id: UUID | None,
         result: FaqAgentResult,
         *,
-        attempt_number: int | None = None,
+        attempt_number: int = 1,
     ) -> None:
-        if attempt_number is not None and attempt_number < 1:
+        if attempt_number < 1:
             raise ValueError("attempt_number must be at least 1")
-        with self._faq_attempts_lock:
-            next_attempt = self._faq_attempts.get(interaction_id, 0) + 1
-            attempt_number = attempt_number or next_attempt
-            self._faq_attempts[interaction_id] = max(next_attempt, attempt_number)
         event_key = f"faq:{attempt_number}"
-        if result.next_step != FaqNextStep.ANSWER and visit_id is not None:
+        if result.handoff_reason == HandoffReason.URGENT_ISSUE and visit_id is not None:
             self._postgres.mark_visit_needs_human(visit_id)
         self._mongo.record_event(InteractionEventRecord(
             schema_version=1,

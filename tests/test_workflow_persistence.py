@@ -3,9 +3,10 @@ from datetime import date
 from uuid import UUID
 
 from shramii_voice_agent.agents.calling import CallingAgent
+from shramii_voice_agent.agents.faq import FaqAgentResult, FaqNextStep
 from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
 from shramii_voice_agent.agents.details import DetailAgentResult, DetailNextStep
-from shramii_voice_agent.domain.enums import DetailField, InteractionEventType
+from shramii_voice_agent.domain.enums import DetailField, HandoffReason, InteractionEventType
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
 from shramii_voice_agent.persistence.workflow import WorkflowPersistence
 
@@ -13,12 +14,16 @@ from shramii_voice_agent.persistence.workflow import WorkflowPersistence
 class _PostgresRecorder:
     def __init__(self) -> None:
         self.responses = []
+        self.human_handoffs = []
 
     def record_call_response(self, response) -> None:
         self.responses.append(response)
 
     def persist_schedule(self, entries) -> None:
         self.schedule_entries = entries
+
+    def mark_visit_needs_human(self, visit_id) -> None:
+        self.human_handoffs.append(visit_id)
 
 
 class _MongoRecorder:
@@ -82,6 +87,51 @@ class WorkflowPersistenceTests(unittest.TestCase):
         self.assertEqual(len(postgres.responses), 1)
         handoffs = [event for event in mongo.events if event.event_type == InteractionEventType.HUMAN_HANDOFF]
         self.assertEqual(len(handoffs), 1)
+
+    def test_unknown_faq_retry_keeps_event_id_and_does_not_cancel_visit(self) -> None:
+        interaction_id = UUID("90000000-0000-4000-8000-000000000001")
+        visit_id = UUID("30000000-0000-4000-8000-000000000001")
+        result = FaqAgentResult(
+            question="How much will the repair cost?",
+            answer="A verified repair price is not available.",
+            source_id=None,
+            source_title=None,
+            next_step=FaqNextStep.ANSWER_AND_HANDOFF,
+            handoff_reason=HandoffReason.UNKNOWN_FAQ_ANSWER,
+        )
+        postgres = _PostgresRecorder()
+        mongo = _MongoRecorder()
+        persistence = WorkflowPersistence(postgres, mongo)
+
+        persistence.record_faq(interaction_id, UUID(int=1), visit_id, result)
+        persistence.record_faq(interaction_id, UUID(int=1), visit_id, result)
+        persistence.record_faq(
+            interaction_id, UUID(int=1), visit_id, result, attempt_number=2
+        )
+
+        faq_events = [event for event in mongo.events if event.event_type == InteractionEventType.FAQ_LOOKUP]
+        self.assertEqual(faq_events[0].event_id, faq_events[1].event_id)
+        self.assertNotEqual(faq_events[0].event_id, faq_events[2].event_id)
+        self.assertEqual(postgres.human_handoffs, [])
+
+    def test_urgent_faq_marks_visit_for_human_review(self) -> None:
+        interaction_id = UUID("90000000-0000-4000-8000-000000000001")
+        visit_id = UUID("30000000-0000-4000-8000-000000000001")
+        result = FaqAgentResult(
+            question="There is smoke from my fridge.",
+            answer=None,
+            source_id=None,
+            source_title=None,
+            next_step=FaqNextStep.URGENT_ISSUE,
+            handoff_reason=HandoffReason.URGENT_ISSUE,
+        )
+        postgres = _PostgresRecorder()
+
+        WorkflowPersistence(postgres, _MongoRecorder()).record_faq(
+            interaction_id, UUID(int=1), visit_id, result
+        )
+
+        self.assertEqual(postgres.human_handoffs, [visit_id])
 
     def test_schedule_handoff_is_recorded_once_as_handoff_event(self) -> None:
         service_date = date(2027, 1, 5)

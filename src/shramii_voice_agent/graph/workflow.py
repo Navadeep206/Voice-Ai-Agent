@@ -37,7 +37,7 @@ class VoiceWorkflowState(TypedDict, total=False):
     detail_transcript: str
     detail_attempt_number: int
     faq_question: str
-    faq_attempt_number: int
+    faq_attempt_number: int  # Reuse on retry; increment for each new FAQ turn.
     service_date: date
     schedule_requests: list[ScheduleRequest]
     service_slots: list[ServiceSlotRecord]
@@ -84,7 +84,7 @@ class WorkflowAuditSink(Protocol):
         visit_id: UUID | None,
         result: FaqAgentResult,
         *,
-        attempt_number: int | None = None,
+        attempt_number: int = 1,
     ) -> None: ...
 
     def record_schedule(
@@ -268,7 +268,7 @@ def build_voice_graph(services: WorkflowServices):
                 services.calling.customer_id,
                 services.calling.visit_id,
                 result,
-                attempt_number=state.get("faq_attempt_number"),
+                attempt_number=state.get("faq_attempt_number", 1),
             )
         update: dict[str, object] = {"faq_result": result}
         if result.next_step != FaqNextStep.ANSWER:
