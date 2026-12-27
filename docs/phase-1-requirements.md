@@ -46,7 +46,7 @@ The system has three responsibilities:
 | 4 | Says “Come sometime after lunch, maybe” | Extract the possible afternoon preference as uncertain, do not book an exact slot, and ask for clarification or hand it to a human. |
 | 5 | Asks for a slot that is already full | Reject the conflicting booking, preserve the existing schedule, and offer only a slot known to be available; otherwise hand off for follow-up. |
 | 6 | Reports a burning smell | Mark the case urgent and route it to a human with the reason recorded. Do not treat it as an ordinary scheduling request. |
-| 7 | Asks how much repair will cost when the answer is absent from the FAQ/price list | State that the available information does not provide the cost and route the question to a human. Do not invent a price. |
+| 7 | Asks for the actual repair quote when the price list contains assignment-only sample amounts | Clearly label any sample range as illustrative and route the request for a verified quote to a human. Do not present sample amounts as a real price. |
 | 8 | Says “Do not call me again” | Record the request and suppress future automated calls for that customer. Preserve the outcome in the audit trail. |
 
 ## Data and consistency requirements

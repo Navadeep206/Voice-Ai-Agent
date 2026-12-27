@@ -15,6 +15,24 @@ from shramii_voice_agent.safety import is_do_not_call, is_urgent, unsafe_input
 
 
 CALL_MENU = "Press 1 to confirm tomorrow’s visit, 2 to cancel, 3 to reschedule."
+_NEGATED_CANCEL = re.compile(
+    r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|no need to)\s+"
+    r"(?:(?:want|need|wish)\s+to\s+)?(?:cancel|cancellation)\b|"
+    r"(?:रद्द|कैंसिल|निरस्त).{0,12}(?:नहीं|मत)|"
+    r"(?:नहीं|मत).{0,12}(?:रद्द|कैंसिल|निरस्त)",
+    re.I,
+)
+_CANCEL_INTENT = re.compile(r"\b(cancel|cancellation|call it off)\b|रद्द|कैंसिल|निरस्त", re.I)
+_NEGATED_RESCHEDULE = re.compile(
+    r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|no need to)\s+"
+    r"(?:(?:want|need|wish)\s+to\s+)?reschedul\w*\b",
+    re.I,
+)
+_RESCHEDULE_INTENT = re.compile(
+    r"\b(reschedul\w*|not be home|won't be home|will not be home|can't make it|cannot make it)\b|"
+    r"घर\s+पर\s+नहीं\s+रह(?:ूँगा|ूंगा|ूँगी|ूंगी|ेंगे|ेगा|ेगी)|समय\s+बदल|रीशेड्यूल",
+    re.I,
+)
 
 
 class CallingNextStep(StrEnum):
@@ -254,16 +272,16 @@ class CallingAgent:
 
     @staticmethod
     def _expresses_cancel(text: str) -> bool:
-        return bool(re.search(r"\b(cancel|cancellation|call it off)\b|रद्द|कैंसिल|निरस्त", text))
+        return (
+            _CANCEL_INTENT.search(text) is not None
+            and _NEGATED_CANCEL.search(text) is None
+        )
 
     @staticmethod
     def _expresses_reschedule(text: str) -> bool:
-        return bool(
-            re.search(
-                r"\b(reschedul\w*|not be home|won't be home|will not be home|can't make it|cannot make it)\b",
-                text,
-            )
-            or re.search(r"घर\s+पर\s+नहीं\s+रह(?:ूँगा|ूंगा|ूँगी|ूंगी|ेंगे|ेगा|ेगी)|समय\s+बदल|रीशेड्यूल", text)
+        return (
+            _RESCHEDULE_INTENT.search(text) is not None
+            and _NEGATED_RESCHEDULE.search(text) is None
         )
 
     def _require_state(self, expected: _SessionState) -> None:

@@ -62,7 +62,7 @@ Start each scenario with `uv run shramii-demo` unless the row says otherwise.
 | Cancel | `2` | Cancellation is recorded; no detail prompt |
 | Reschedule | `3` | Reschedule request is recorded and preferred time can be provided |
 | FAQ | `4`, then `What services do you provide?` | Answer is grounded in `data/knowledge/faq.md` |
-| Unverified price | `4`, then ask for a repair price | No price is invented; human follow-up is requested |
+| Sample price | `4`, then ask for an appliance repair price | Clearly labeled illustrative demo values are returned with human follow-up for an actual quote |
 | No answer | `/no-answer` | Call is recorded as unanswered, not confirmed |
 | Opt out | `stop` | Further automated contact is suppressed |
 | Urgent issue | Confirm, press Enter at correction, then report smoke or a burning smell | Urgent human handoff; no scheduling |
@@ -82,9 +82,9 @@ These examples show the terminal experience:
 | --- | --- |
 | ![Reschedule and extracted details](docs/assets/shramii-demo-reschedule.png) | ![FAQ lookup](docs/assets/shramii-demo-faq.png) |
 
-| Price handoff | Urgent handoff |
+| Sample pricing | Urgent handoff |
 | --- | --- |
-| ![Unverified price routed for follow-up](docs/assets/shramii-demo-price-handoff.png) | ![Urgent issue routed for follow-up](docs/assets/shramii-demo-urgent.png) |
+| The price source labels all amounts as fictional demo values and routes real quote requests to a team member. | ![Urgent issue routed for follow-up](docs/assets/shramii-demo-urgent.png) |
 
 ## Architecture
 
@@ -173,4 +173,4 @@ The project includes a fake chat-model test for Gemini structured-output handlin
 - [Testing instructions](docs/testing.md)
 - [Project rules](rules.md)
 
-The booking-platform document describes a proposed integration boundary; it is not a live vendor integration. Repair prices are intentionally not fabricated because the assignment provides no verified amounts.
+The booking-platform document describes a proposed integration boundary; it is not a live vendor integration. The price list contains synthetic sample amounts only to demonstrate retrieval; they are not verified prices or customer quotes, and actual costs require human confirmation.

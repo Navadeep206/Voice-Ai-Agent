@@ -54,12 +54,18 @@ validated preferred slot from the detail result into the matching request
 before invoking the planner. It requires exactly one matching request.
 
 Clarification results end the current graph invocation. The CLI collects a
-clarification, appends it to the original transcript, refreshes its scheduling
-snapshot, and invokes the detail operation again. It allows two clarification
-turns, then reports a human follow-up instead of scheduling uncertain details.
-A ready detail result without scheduling context ends cleanly. The persisted
-CLI loads a typed PostgreSQL snapshot before the detail operation, allowing the
-detail node to route into the schedule node in the same invocation.
+clarification, appends it to the original transcript, and invokes the detail
+operation again with a new attempt number. It allows two clarification turns,
+then reports a human follow-up instead of scheduling uncertain details. The
+persisted CLI loads a typed PostgreSQL snapshot only after details are ready,
+then invokes the schedule operation. This avoids reading the full schedule on
+clarification turns.
+
+A detail handoff marks the visit `needs_human` and cancels any active local
+assignment before its MongoDB handoff event is recorded. Schedule batches keep
+all handoff entries in `schedule_handoffs`; the top-level message summarizes
+each affected visit while `handoff_reason` identifies the first entry for
+compatibility with single-handoff consumers.
 
 `shramii-demo --persist --batch-demo` runs one deterministic synthetic
 `call_menu -> details -> schedule` path with all 10 seeded visits, the 6

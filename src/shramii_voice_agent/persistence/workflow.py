@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from typing import Callable
-from uuid import UUID, uuid4, uuid5
+from uuid import UUID, uuid5
 
 from shramii_voice_agent.agents.calling import CallingAgentResult
 from shramii_voice_agent.agents.details import DetailAgentResult, DetailNextStep
@@ -29,12 +28,9 @@ class WorkflowPersistence:
         self,
         postgres: PostgresRepository,
         mongo: MongoEventRepository,
-        *,
-        event_id_factory: Callable[[], UUID] = uuid4,
     ) -> None:
         self._postgres = postgres
         self._mongo = mongo
-        self._event_id_factory = event_id_factory
 
     def is_do_not_call(self, customer_id: UUID) -> bool:
         """Return the durable opt-out state before a new automated interaction."""
@@ -90,8 +86,15 @@ class WorkflowPersistence:
         customer_id: UUID,
         visit_id: UUID | None,
         result: DetailAgentResult,
+        *,
+        attempt_number: int = 1,
     ) -> None:
-        detail_event_id = self._event_id_factory()
+        if attempt_number < 1:
+            raise ValueError("attempt_number must be at least 1")
+        detail_event_id = _event_id(
+            interaction_id,
+            f"details:{visit_id or 'none'}:{attempt_number}",
+        )
         if result.details is not None:
             event = InteractionEventRecord(
                 schema_version=1,
@@ -107,6 +110,8 @@ class WorkflowPersistence:
             )
             self._mongo.record_event(event)
         elif result.next_step == DetailNextStep.HUMAN_HANDOFF:
+            if visit_id is not None:
+                self._postgres.mark_visit_needs_human(visit_id)
             self._record_handoff(
                 interaction_id,
                 customer_id,

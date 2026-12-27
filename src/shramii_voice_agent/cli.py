@@ -283,7 +283,11 @@ def _interactive(persistence) -> int:
 
     _print_slot_options(persistence)
     transcript = input("Share the appliance issue, nearby landmark, and exact slot code: ").strip()
-    result = _run_detail_operation(graph, persistence, services.calling.visit_id, transcript)
+    detail_attempt_number = 1
+    result = _run_detail_operation(
+        graph, persistence, services.calling.visit_id, transcript,
+        attempt_number=detail_attempt_number,
+    )
     attempts = 0
     while (
         result.get("detail_result") is not None
@@ -291,9 +295,13 @@ def _interactive(persistence) -> int:
         and attempts < 2
     ):
         attempts += 1
+        detail_attempt_number += 1
         clarification = input(result["detail_result"].message + "\nClarification: ").strip()
         transcript = f"{transcript}\nCustomer clarification: {clarification}"
-        result = _run_detail_operation(graph, persistence, services.calling.visit_id, transcript)
+        result = _run_detail_operation(
+            graph, persistence, services.calling.visit_id, transcript,
+            attempt_number=detail_attempt_number,
+        )
     _print_result(result)
     if result.get("detail_result") is not None and result["detail_result"].next_step == DetailNextStep.ASK_CLARIFICATION:
         print("Clarification limit reached; a team member must follow up before scheduling.")
@@ -309,8 +317,19 @@ def _invoke_menu(graph, choice: str) -> dict[str, object]:
     })
 
 
-def _run_detail_operation(graph, persistence, visit_id: UUID, transcript: str) -> dict[str, object]:
-    result = graph.invoke({"operation": "details", "detail_transcript": transcript})
+def _run_detail_operation(
+    graph,
+    persistence,
+    visit_id: UUID,
+    transcript: str,
+    *,
+    attempt_number: int = 1,
+) -> dict[str, object]:
+    result = graph.invoke({
+        "operation": "details",
+        "detail_transcript": transcript,
+        "detail_attempt_number": attempt_number,
+    })
     detail_result = result.get("detail_result")
     if (
         persistence is None

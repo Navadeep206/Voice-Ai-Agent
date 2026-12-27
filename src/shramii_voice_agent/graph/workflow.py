@@ -35,6 +35,7 @@ class VoiceWorkflowState(TypedDict, total=False):
     menu_response: str | None
     follow_up_text: str
     detail_transcript: str
+    detail_attempt_number: int
     faq_question: str
     service_date: date
     schedule_requests: list[ScheduleRequest]
@@ -71,6 +72,8 @@ class WorkflowAuditSink(Protocol):
         customer_id: UUID,
         visit_id: UUID | None,
         result: DetailAgentResult,
+        *,
+        attempt_number: int = 1,
     ) -> None: ...
 
     def record_faq(
@@ -198,6 +201,7 @@ def build_voice_graph(services: WorkflowServices):
                 services.calling.customer_id,
                 state.get("active_visit_id", services.calling.visit_id),
                 result,
+                attempt_number=state.get("detail_attempt_number", 1),
             )
         update: dict[str, object] = {"detail_result": result}
         if result.next_step == DetailNextStep.HUMAN_HANDOFF:
@@ -294,9 +298,15 @@ def build_voice_graph(services: WorkflowServices):
         if handoff_entries:
             update["schedule_handoffs"] = handoff_entries
             handoff_entry = handoff_entries[0]
+            handoff_message = "\n".join(
+                f"Visit {entry.visit_id}: "
+                f"{(entry.decision.handoff_reason or HandoffReason.SLOT_UNAVAILABLE).value} — "
+                f"{entry.decision.reason}"
+                for entry in handoff_entries
+            )
             update.update(_handoff_update(
                 handoff_entry.decision.handoff_reason or HandoffReason.SLOT_UNAVAILABLE,
-                handoff_entry.decision.reason,
+                handoff_message,
             ))
         return update
 

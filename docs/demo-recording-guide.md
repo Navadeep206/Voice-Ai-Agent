@@ -18,7 +18,7 @@ claim that live external services were used. Use synthetic customer data only.
 | Time | Show | Explain |
 | --- | --- | --- |
 | 0:00–0:25 | README architecture and the LangGraph workflow diagram | The project uses separate calling, detail, FAQ, and schedule components with typed handoffs. |
-| 0:25–1:20 | Run `uv run python scripts/run_scenarios.py` | Show invalid input, no answer, correction/reschedule, vague slot clarification, full slot, urgency, unknown price, and do-not-call handling. |
+| 0:25–1:20 | Run `uv run python scripts/run_scenarios.py` | Show invalid input, no answer, correction/reschedule, vague slot clarification, full slot, urgency, illustrative pricing with quote handoff, and do-not-call handling. |
 | 1:20–2:05 | Run the unit suite and show the CI workflow | Explain the mocked model test and the disposable PostgreSQL/MongoDB schema tests. Show the test result from the actual run. |
 | 2:05–2:40 | Show the successful LangSmith workflow trace and failed trace | Point out the call-menu to detail extraction to scheduling path, then the intentionally failed routing run. Use the links produced by the script. |
 | 2:40–3:00 | Show the integration design page | Summarize idempotency, stale-slot conflict handling, partial-write recovery, and human handoff. |

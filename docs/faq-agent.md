@@ -3,9 +3,10 @@
 ## Sources
 
 The local knowledge base contains only the project-owned sources under
-`data/knowledge/`: `faq.md` and `price-list.md`. The price source explicitly
-says no verified price was supplied, so a price question receives that source
-passage and is routed to a human. No price is inferred.
+`data/knowledge/`: `faq.md` and `price-list.md`. The price source contains
+clearly labeled fictional sample ranges for retrieval demonstration. A price
+question receives that passage and is routed to a human for a verified quote;
+the sample values are never presented as actual customer pricing.
 
 ## Retrieval and response boundary
 

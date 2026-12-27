@@ -180,6 +180,21 @@ class PostgresRepository:
                             (response.visit_id,),
                         )
 
+    def mark_visit_needs_human(self, visit_id: UUID) -> None:
+        """Stop dispatch for a visit whose details require human review."""
+        with self._pool.connection() as connection:
+            updated = connection.execute(
+                "UPDATE visits SET status = 'needs_human' WHERE visit_id = %s RETURNING visit_id",
+                (visit_id,),
+            ).fetchone()
+            if updated is None:
+                raise ValueError("a handoff visit is missing from PostgreSQL")
+            connection.execute(
+                "UPDATE schedule_assignments SET status = 'cancelled' "
+                "WHERE visit_id = %s AND status = 'booked'",
+                (visit_id,),
+            )
+
     def persist_schedule(self, entries: tuple[SchedulePlanEntry, ...]) -> None:
         """Commit a plan with batched statements in one pooled transaction."""
         if not entries:

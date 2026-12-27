@@ -37,7 +37,7 @@ class _MongoRecorder:
 
 
 class WorkflowPersistenceTests(unittest.TestCase):
-    def test_repeated_detail_transcript_gets_distinct_event_ids(self) -> None:
+    def test_detail_retries_reuse_attempt_id_and_new_attempts_get_new_ids(self) -> None:
         details = ExtractedVisitDetails.model_validate({
             "language": "en", "appliance_problem": "fridge leak",
             "address_landmark": "Lotus Park", "preferred_slot_code": "morning-1",
@@ -53,11 +53,19 @@ class WorkflowPersistenceTests(unittest.TestCase):
         interaction_id = UUID("90000000-0000-4000-8000-000000000001")
         customer_id = UUID("10000000-0000-4000-8000-000000000001")
 
-        persistence.record_details(interaction_id, customer_id, None, result)
-        persistence.record_details(interaction_id, customer_id, None, result)
+        persistence.record_details(
+            interaction_id, customer_id, None, result, attempt_number=1
+        )
+        persistence.record_details(
+            interaction_id, customer_id, None, result, attempt_number=1
+        )
+        persistence.record_details(
+            interaction_id, customer_id, None, result, attempt_number=2
+        )
 
-        self.assertEqual(len(mongo.events), 2)
-        self.assertNotEqual(mongo.events[0].event_id, mongo.events[1].event_id)
+        self.assertEqual(len(mongo.events), 3)
+        self.assertEqual(mongo.events[0].event_id, mongo.events[1].event_id)
+        self.assertNotEqual(mongo.events[0].event_id, mongo.events[2].event_id)
     def test_repeated_invalid_call_writes_one_handoff_event(self) -> None:
         caller = CallingAgent(
             interaction_id=UUID("90000000-0000-4000-8000-000000000001"),

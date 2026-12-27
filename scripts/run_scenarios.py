@@ -133,7 +133,7 @@ def run_scenarios() -> list[tuple[str, str, str]]:
     price = _faq().answer("How much will this repair cost?")
     assert price.next_step == FaqNextStep.ANSWER_AND_HANDOFF
     assert price.handoff_reason == HandoffReason.UNKNOWN_FAQ_ANSWER
-    results.append(("7", "Asks for an unavailable price", "Price list says no verified price is available; answer includes a human handoff."))
+    results.append(("7", "Asks for a repair price", "Illustrative sample range is retrieved and a human handoff is included for a verified quote."))
 
     stop = _calling().handle_menu_response("Do not call me again")
     assert stop.response.outcome == CallOutcome.DO_NOT_CALL

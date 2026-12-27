@@ -18,7 +18,7 @@ observable agent contract, then prints this summary:
 | 4 | Says “Come sometime after lunch, maybe” | The preference stays uncertain and the detail agent asks which exact slot is preferred. |
 | 5 | Requests an already full slot | The existing booking is preserved; only the known open `afternoon-1` slot is offered for customer approval. |
 | 6 | Reports a burning smell | The detail agent creates an urgent human handoff before ordinary extraction or scheduling. |
-| 7 | Asks for a price missing from the source | The local price list says no verified price is available and routes the question to a human. |
+| 7 | Asks for a repair price | The local list returns a clearly labeled illustrative range and routes the request for a verified quote to a human. |
 | 8 | Says “Do not call me again” | The calling agent returns a `do_not_call` outcome and suppression intent; the PostgreSQL adapter persists the outcome and customer suppression when configured. |
 
 These results cover the deterministic agent boundary. PostgreSQL and MongoDB

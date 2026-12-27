@@ -60,6 +60,8 @@ class WorkflowRoutingTests(unittest.TestCase):
             {entry.visit_id for entry in result["schedule_handoffs"]},
             {first, second},
         )
+        self.assertIn(str(first), result["handoff_message"])
+        self.assertIn(str(second), result["handoff_message"])
 
     def test_call_follow_up_reschedule_does_not_fall_through_to_details(self) -> None:
         extractor = _Extractor()
