@@ -303,7 +303,7 @@ class PostgresRepository:
                     raise ValueError("wait-list entry is missing, withdrawn, or for another date")
 
     def list_schedule_by_technician(self, service_date: date) -> list[dict[str, object]]:
-        """Return active bookings for one service date, grouped by technician."""
+        """Return active bookings ordered by technician and start time."""
         with self._pool.connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 rows = cursor.execute(

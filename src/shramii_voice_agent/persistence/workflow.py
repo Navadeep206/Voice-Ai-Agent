@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from threading import Lock
 from uuid import UUID, uuid5
 
 from shramii_voice_agent.agents.calling import CallingAgentResult
@@ -31,6 +32,8 @@ class WorkflowPersistence:
     ) -> None:
         self._postgres = postgres
         self._mongo = mongo
+        self._faq_attempts: dict[UUID, int] = {}
+        self._faq_attempts_lock = Lock()
 
     def is_do_not_call(self, customer_id: UUID) -> bool:
         """Return the durable opt-out state before a new automated interaction."""
@@ -68,6 +71,8 @@ class WorkflowPersistence:
             call_outcome=response.outcome,
             selected_option=response.selected_option,
         )
+        if result.handoff_reason is not None and response.visit_id is not None:
+            self._postgres.mark_visit_needs_human(response.visit_id)
         self._mongo.record_event(event)
         if result.handoff_reason is not None:
             self._record_handoff(
@@ -149,10 +154,21 @@ class WorkflowPersistence:
         customer_id: UUID,
         visit_id: UUID | None,
         result: FaqAgentResult,
+        *,
+        attempt_number: int | None = None,
     ) -> None:
+        if attempt_number is not None and attempt_number < 1:
+            raise ValueError("attempt_number must be at least 1")
+        with self._faq_attempts_lock:
+            next_attempt = self._faq_attempts.get(interaction_id, 0) + 1
+            attempt_number = attempt_number or next_attempt
+            self._faq_attempts[interaction_id] = max(next_attempt, attempt_number)
+        event_key = f"faq:{attempt_number}"
+        if result.next_step != FaqNextStep.ANSWER and visit_id is not None:
+            self._postgres.mark_visit_needs_human(visit_id)
         self._mongo.record_event(InteractionEventRecord(
             schema_version=1,
-            event_id=_event_id(interaction_id, f"faq:{redact_pii(result.question)}:{result.next_step.value}"),
+            event_id=_event_id(interaction_id, event_key),
             interaction_id=interaction_id,
             customer_id=customer_id,
             visit_id=visit_id,
@@ -165,7 +181,7 @@ class WorkflowPersistence:
                 interaction_id,
                 customer_id,
                 visit_id,
-                f"faq:{redact_pii(result.question)}:{result.next_step.value}",
+                f"faq:{attempt_number}",
                 result.handoff_reason or HandoffReason.UNKNOWN_FAQ_ANSWER,
                 result.answer or "A team member will follow up about this question.",
                 transcript_text=redact_pii(result.question),

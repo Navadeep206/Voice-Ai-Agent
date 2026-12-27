@@ -19,7 +19,7 @@ The system has three responsibilities:
 | ID | Requirement | Acceptance condition |
 | --- | --- | --- |
 | FR-01 | Use mock data | The demo runs without contacting real customers or requiring telephony. Seed data includes 10 visits, 3 technicians, and 4 waiting-list customers. |
-| FR-02 | Calling choices | The simulation presents “Press 1 to confirm tomorrow’s visit, 2 to cancel, 3 to reschedule” and returns a suitable response for each choice. |
+| FR-02 | Calling choices | The simulation presents a confirmation menu for the configured scheduled visit and returns a suitable response for each choice. |
 | FR-03 | Persist call outcomes | Every attempted call is recorded, including confirmation, cancellation, reschedule request, no answer, invalid input, and do-not-call request. |
 | FR-04 | Collect repair details | For confirmed or rescheduling customers, collect appliance problem, address landmark, and preferred time slot. |
 | FR-05 | Support Hindi and English | Accept free-form Hindi or English text (or a transcript supplied by the simulation) and convert it to validated structured JSON. |
@@ -51,7 +51,7 @@ The system has three responsibilities:
 
 ## Data and consistency requirements
 
-- Use a configurable service date so “tomorrow” can be deterministic in the demo and is not hard-coded to the machine's current date.
+- Configure the demo service date with `SHRAMII_SERVICE_DATE` in `YYYY-MM-DD` format. If unset, use the date in the seeded demo data (`2027-01-05`).
 - Keep customer identity, visit status, technician assignment, and slot capacity consistent across agent decisions and database writes.
 - Persist the customer input, normalized/extracted fields, final decision, and handoff reason in a way that can be inspected in the demo.
 - Make repeat processing safe: retrying an operation must not create duplicate visits or double-book a technician slot.

@@ -135,7 +135,11 @@ class DetailAgent:
         supplied_uncertain = data.get("uncertain_fields", [])
         if not isinstance(supplied_uncertain, (list, tuple, set)):
             raise ValueError("uncertain_fields must be a collection")
-        data["uncertain_fields"] = list(set(supplied_uncertain) | missing_fields)
+        uncertain_fields = set(supplied_uncertain) | missing_fields
+        data["uncertain_fields"] = sorted(
+            uncertain_fields,
+            key=lambda field: field.value if isinstance(field, DetailField) else str(field),
+        )
         for field_name in ("appliance_problem", "address_landmark", "preferred_slot_code"):
             value = data.get(field_name)
             if isinstance(value, str):

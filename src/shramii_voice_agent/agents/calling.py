@@ -14,7 +14,7 @@ from shramii_voice_agent.domain.models import CallResponseRecord
 from shramii_voice_agent.safety import is_do_not_call, is_urgent, unsafe_input
 
 
-CALL_MENU = "Press 1 to confirm tomorrow’s visit, 2 to cancel, 3 to reschedule."
+CALL_MENU = "Press 1 to confirm your scheduled visit, 2 to cancel, 3 to reschedule."
 _NEGATED_CANCEL = re.compile(
     r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|no need to)\s+"
     r"(?:(?:want|need|wish)\s+to\s+)?(?:cancel|cancellation)\b|"

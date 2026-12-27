@@ -9,9 +9,12 @@ the persistence adapters will store the response and transcript event.
 
 ## Menu behavior
 
-The first prompt is exactly:
+The first prompt is:
 
-> Press 1 to confirm tomorrow’s visit, 2 to cancel, 3 to reschedule.
+> Press 1 to confirm your scheduled visit, 2 to cancel, 3 to reschedule.
+
+The wording stays date-neutral so it remains accurate for any configured
+service date.
 
 | Input | Recorded outcome | Next step |
 | --- | --- | --- |

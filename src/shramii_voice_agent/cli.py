@@ -29,6 +29,20 @@ from shramii_voice_agent.persistence.postgres import ScheduleSnapshot
 SERVICE_DATE = date(2027, 1, 5)
 
 
+def _configured_service_date() -> date:
+    """Use the explicit demo date when configured, otherwise the seeded date."""
+    configured = os.environ.get("SHRAMII_SERVICE_DATE", "").strip()
+    if not configured:
+        return SERVICE_DATE
+    try:
+        parsed = date.fromisoformat(configured)
+        if parsed.isoformat() != configured:
+            raise ValueError
+        return parsed
+    except ValueError as exc:
+        raise ValueError("SHRAMII_SERVICE_DATE must use YYYY-MM-DD format") from exc
+
+
 class _UnconfiguredExtractor:
     """Produce a typed failure when Gemini is unavailable; never invent details."""
 
@@ -141,7 +155,7 @@ def _schedule_state(
         raise ValueError("every waiting-list entry must match exactly one visit for the service date")
     return {
         "active_visit_id": active_visit_id,
-        "service_date": snapshot.visits[0].service_date if snapshot.visits else SERVICE_DATE,
+        "service_date": snapshot.visits[0].service_date if snapshot.visits else _configured_service_date(),
         "schedule_requests": requests,
         "service_slots": list(snapshot.slots),
         "existing_assignments": list(snapshot.assignments),
@@ -190,7 +204,7 @@ def _print_slot_options(persistence) -> None:
         )
         print("Sample demo slot reference (not live availability):")
     else:
-        snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+        snapshot = persistence.load_schedule_snapshot(_configured_service_date())
         options = tuple(
             (
                 slot.slot_code,
@@ -210,9 +224,10 @@ def _print_slot_options(persistence) -> None:
 
 
 def _run_batch_demo(persistence) -> int:
-    snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+    service_date = _configured_service_date()
+    snapshot = persistence.load_schedule_snapshot(service_date)
     if not snapshot.visits:
-        raise RuntimeError(f"no visits are seeded for {SERVICE_DATE.isoformat()}")
+        raise RuntimeError(f"no visits are seeded for {service_date.isoformat()}")
     if not snapshot.assignments:
         raise RuntimeError("the batch demo needs at least one seeded active booking")
     active = next(
@@ -338,7 +353,7 @@ def _run_detail_operation(
     ):
         return result
 
-    snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+    snapshot = persistence.load_schedule_snapshot(_configured_service_date())
     schedule_result = graph.invoke({
         "operation": "schedule",
         **_schedule_state(snapshot, visit_id),
@@ -347,7 +362,7 @@ def _run_detail_operation(
 
 
 def _run_waitlist_schedule(graph, persistence) -> None:
-    snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+    snapshot = persistence.load_schedule_snapshot(_configured_service_date())
     if not snapshot.visits:
         return
     result = graph.invoke({
@@ -371,7 +386,7 @@ def main() -> int:
     inspection.add_argument(
         "--show-schedule",
         action="store_true",
-        help="print the persisted schedule grouped by technician for the demo date",
+        help="print the persisted schedule ordered by technician for the demo date",
     )
     inspection.add_argument(
         "--show-handoffs",
@@ -388,7 +403,7 @@ def main() -> int:
     persistence = create_workflow_persistence() if args.persist else None
     try:
         if args.show_schedule:
-            rows = persistence.list_schedule_by_technician(SERVICE_DATE)
+            rows = persistence.list_schedule_by_technician(_configured_service_date())
             print(json.dumps(rows, indent=2, default=str))
             return 0
         if args.show_handoffs:

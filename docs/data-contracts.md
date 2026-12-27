@@ -7,7 +7,7 @@ Define the values agents exchange and the database rules that protect call histo
 ## Shared identifiers and date rules
 
 - Application IDs are UUIDs generated once and reused in PostgreSQL and MongoDB.
-- A service date is a local calendar date. The configured service date determines what “tomorrow” means for the demo.
+- A service date is a local calendar date. `SHRAMII_SERVICE_DATE` selects the demo service date; without it, the CLI uses the seeded date `2027-01-05`.
 - Event timestamps must include a timezone. Slot start and end times are local service times attached to a service date; each slot must start before it ends.
 - Customer names and contact references in the seed data are mock values only. The demo does not need real phone numbers.
 
@@ -72,7 +72,7 @@ persistence service is configured.
 
 Two partial unique indexes protect active bookings: one active visit per technician slot and one active slot per visit. Cancelled rows remain as history and release the slot. `call_responses` also has a unique `(interaction_id, attempt_number)` key so retrying the same recorded attempt cannot create a duplicate row.
 
-List tomorrow’s active schedule by technician, passing the configured service date as `$1`:
+List the configured service date’s active schedule by technician, passing the configured service date as `$1`:
 
 ```sql
 SELECT

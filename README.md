@@ -156,6 +156,7 @@ Copy `.env.example` to `.env`. Keep `.env` local and never commit credentials.
 | `GEMINI_API_KEY` | Gemini API credential | Live detail extraction and semantic FAQ embeddings |
 | `SHRAMII_GEMINI_MODEL` | Gemini model name (default: `gemini-2.5-flash`) | Gemini features |
 | `POSTGRES_DSN` | PostgreSQL connection string | Any `--persist` command |
+| `SHRAMII_SERVICE_DATE` | Demo service date in `YYYY-MM-DD` format; defaults to the seeded date `2027-01-05` | Persistent schedule, batch, and inspection commands |
 | `MONGODB_URI` | MongoDB connection string | Any `--persist` command |
 | `MONGODB_DATABASE` | MongoDB database name | Any `--persist` command |
 | `LANGSMITH_TRACING` | Enables LangSmith tracing (`true`/`false`) | Tracing only |
