@@ -92,7 +92,8 @@ The following historical output was captured with
 `uv run shramii-demo --persist --show-schedule` against the configured
 PostgreSQL database. It returned 10 persisted bookings for `2027-01-05` across
 all three technicians. New seed runs use tomorrow's date, and rerunning the seed
-moves the synthetic records forward while retaining their current statuses:
+does not overwrite existing records. For an existing seed from another date,
+set `SHRAMII_SERVICE_DATE` to that date or reinitialize a disposable demo DB:
 
 | Technician | Bookings | Example assignments |
 | --- | ---: | --- |
@@ -101,6 +102,8 @@ moves the synthetic records forward while retaining their current statuses:
 | Tech Three | 3 | `morning-1` Mira; `afternoon-1` Anaya |
 
 The schedule query is read-only. The names and visits are synthetic demo records.
+See [current test and trace evidence](docs/demo-evidence.md) for automated
+results, configured backend checks, and the real synthetic Gemini trace.
 
 ## Architecture
 

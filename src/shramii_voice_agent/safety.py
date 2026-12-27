@@ -41,6 +41,11 @@ _PHONE = re.compile(
 )
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]*?){13,19}(?!\d)")
+_GOVERNMENT_ID = re.compile(
+    r"\b(?:aadhaar|aadhar|uid(?:ai)?)(?:\s+(?:number|no\.?))?\s*[:#-]?\s*(?:\d[ -]?){11}\d\b|"
+    r"\b(?:pan|tax\s+id)(?:\s+(?:number|no\.?))?\s*[:#-]?\s*[A-Z]{5}\d{4}[A-Z]\b",
+    re.I,
+)
 _CVV = re.compile(r"\b(?:cvv|cvc|security\s+code)\s*[:#-]?\s*\d{3,4}\b", re.I)
 _ACCOUNT = re.compile(
     r"\b(?:bank\s+)?account\s+(?:number|no\.?)\s*(?:is\s*)?[:#-]?\s*[\d -]{8,20}\d\b",
@@ -93,6 +98,7 @@ def redact_pii(text: str | None) -> str | None:
     result = _CVV.sub("[REDACTED_PAYMENT_CODE]", text)
     result = _ACCOUNT.sub("[REDACTED_ACCOUNT_NUMBER]", result)
     result = _CARD.sub("[REDACTED_PAYMENT_NUMBER]", result)
+    result = _GOVERNMENT_ID.sub("[REDACTED_GOVERNMENT_ID]", result)
     result = _EMAIL.sub("[REDACTED_EMAIL]", result)
     result = _INDIAN_PIN.sub("[REDACTED_ADDRESS]", result)
     result = _ADDRESS.sub("[REDACTED_ADDRESS]", result)

@@ -34,7 +34,7 @@ INSERT INTO visits (visit_id, customer_id, service_date, status, appliance_type)
     ('30000000-0000-4000-8000-000000000008', '10000000-0000-4000-8000-000000000008', (CURRENT_DATE + 1), 'scheduled', 'air conditioner'),
     ('30000000-0000-4000-8000-000000000009', '10000000-0000-4000-8000-000000000009', (CURRENT_DATE + 1), 'confirmed', 'dishwasher'),
     ('30000000-0000-4000-8000-000000000010', '10000000-0000-4000-8000-000000000010', (CURRENT_DATE + 1), 'scheduled', 'refrigerator')
-ON CONFLICT (visit_id) DO UPDATE SET service_date = EXCLUDED.service_date;
+ON CONFLICT (visit_id) DO NOTHING;
 
 INSERT INTO service_slots
     (service_slot_id, technician_id, service_date, slot_code, starts_at, ends_at) VALUES
@@ -50,7 +50,7 @@ INSERT INTO service_slots
     ('40000000-0000-4000-8000-000000000010', '20000000-0000-4000-8000-000000000003', (CURRENT_DATE + 1), 'morning-2', TIME '10:00', TIME '11:00'),
     ('40000000-0000-4000-8000-000000000011', '20000000-0000-4000-8000-000000000003', (CURRENT_DATE + 1), 'afternoon-1', TIME '13:00', TIME '14:00'),
     ('40000000-0000-4000-8000-000000000012', '20000000-0000-4000-8000-000000000003', (CURRENT_DATE + 1), 'afternoon-2', TIME '14:00', TIME '15:00')
-ON CONFLICT (service_slot_id) DO UPDATE SET service_date = EXCLUDED.service_date;
+ON CONFLICT (service_slot_id) DO NOTHING;
 
 INSERT INTO schedule_assignments
     (assignment_id, visit_id, service_slot_id, service_date, status) VALUES
@@ -60,7 +60,7 @@ INSERT INTO schedule_assignments
     ('50000000-0000-4000-8000-000000000004', '30000000-0000-4000-8000-000000000005', '40000000-0000-4000-8000-000000000002', (CURRENT_DATE + 1), 'booked'),
     ('50000000-0000-4000-8000-000000000005', '30000000-0000-4000-8000-000000000006', '40000000-0000-4000-8000-000000000006', (CURRENT_DATE + 1), 'booked'),
     ('50000000-0000-4000-8000-000000000006', '30000000-0000-4000-8000-000000000009', '40000000-0000-4000-8000-000000000010', (CURRENT_DATE + 1), 'booked')
-ON CONFLICT (assignment_id) DO UPDATE SET service_date = EXCLUDED.service_date;
+ON CONFLICT (assignment_id) DO NOTHING;
 
 INSERT INTO waiting_list_entries
     (waiting_entry_id, customer_id, service_date, priority, status) VALUES
@@ -68,6 +68,6 @@ INSERT INTO waiting_list_entries
     ('60000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000007', (CURRENT_DATE + 1), 1, 'waiting'),
     ('60000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000008', (CURRENT_DATE + 1), 2, 'waiting'),
     ('60000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000010', (CURRENT_DATE + 1), 3, 'waiting')
-ON CONFLICT (waiting_entry_id) DO UPDATE SET service_date = EXCLUDED.service_date;
+ON CONFLICT (waiting_entry_id) DO NOTHING;
 
 COMMIT;

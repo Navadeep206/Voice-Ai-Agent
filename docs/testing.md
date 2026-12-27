@@ -8,6 +8,18 @@ uv run pytest -q
 uv run python scripts/run_scenarios.py
 ```
 
+For one real, synthetic-input Gemini and LangSmith trace, configure the local
+Gemini and LangSmith credentials, then run:
+
+```sh
+uv run python scripts/create_langsmith_traces.py
+```
+
+The script prints the successful `call_menu → details → schedule` trace URL
+and an expected routing-failure trace URL. It does not use a real customer or
+write to the databases. The most recent verified links are recorded in
+[`demo-evidence.md`](demo-evidence.md).
+
 The unit suite needs no credentials. CI also runs the database bootstrap tests
 against disposable PostgreSQL and MongoDB services. The PostgreSQL test creates
 and removes an isolated schema. The MongoDB test executes `mongo.js`, verifies

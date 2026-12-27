@@ -130,6 +130,10 @@ class GuardrailTests(unittest.TestCase):
             redact_pii("My AC is not cooling, PIN code 560001, morning-1"),
             "My AC is not cooling, [REDACTED_ADDRESS], morning-1",
         )
+        self.assertEqual(
+            redact_pii("Aadhaar number: 1234 5678 9012; PAN: ABCDE1234F"),
+            "[REDACTED_GOVERNMENT_ID]; [REDACTED_GOVERNMENT_ID]",
+        )
 
     def test_repair_language_is_not_mistaken_for_abuse_or_off_topic(self):
         self.assertIsNone(unsafe_input("My washing machine has a damn leak", context="details"))
