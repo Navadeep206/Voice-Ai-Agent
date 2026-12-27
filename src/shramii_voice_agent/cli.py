@@ -179,6 +179,36 @@ def _print_result(result: dict[str, object]) -> None:
         print_once(result["handoff_message"])
 
 
+def _print_slot_options(persistence) -> None:
+    """Show slot codes with their time windows before asking for a preference."""
+    if persistence is None:
+        options = (
+            ("morning-1", "9:00 AM", "10:00 AM"),
+            ("morning-2", "10:00 AM", "11:00 AM"),
+            ("afternoon-1", "1:00 PM", "2:00 PM"),
+            ("afternoon-2", "2:00 PM", "3:00 PM"),
+        )
+        print("Sample demo slot reference (not live availability):")
+    else:
+        snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+        options = tuple(
+            (
+                slot.slot_code,
+                slot.starts_at.strftime("%I:%M %p").lstrip("0"),
+                slot.ends_at.strftime("%I:%M %p").lstrip("0"),
+            )
+            for slot in snapshot.slots
+        )
+        print("Configured service slot times (booking availability is checked during scheduling):")
+
+    unique_options = dict.fromkeys(options)
+    if not unique_options:
+        print("No service slot times are configured; a team member will follow up.")
+        return
+    for slot_code, starts_at, ends_at in unique_options:
+        print(f"  {slot_code}: {starts_at}–{ends_at}")
+
+
 def _run_batch_demo(persistence) -> int:
     snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
     if not snapshot.visits:
@@ -251,6 +281,7 @@ def _interactive(persistence) -> int:
                 _run_waitlist_schedule(graph, persistence)
             return 0
 
+    _print_slot_options(persistence)
     transcript = input("Share the appliance issue, nearby landmark, and exact slot code: ").strip()
     result = _run_detail_operation(graph, persistence, services.calling.visit_id, transcript)
     attempts = 0
