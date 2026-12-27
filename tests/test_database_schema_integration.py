@@ -48,9 +48,24 @@ class DatabaseSchemaIntegrationTests(unittest.TestCase):
         "set SHRAMII_TEST_MONGODB_URI and SHRAMII_TEST_MONGODB_DATABASE to disposable MongoDB test resources",
     )
     def test_mongo_schema_script_executes_and_creates_expected_indexes(self):
+        mongosh_container = os.getenv("SHRAMII_MONGOSH_DOCKER_CONTAINER")
         mongosh = shutil.which("mongosh")
-        if mongosh is None:
-            self.skipTest("mongosh is required to execute the MongoDB schema JavaScript")
+        if mongosh_container:
+            mongosh_command = [
+                "docker",
+                "exec",
+                "-i",
+                mongosh_container,
+                "mongosh",
+                "mongodb://127.0.0.1:27017",
+                "--quiet",
+            ]
+        elif mongosh:
+            mongosh_command = [mongosh, MONGODB_URI, "--quiet"]
+        else:
+            self.skipTest(
+                "install mongosh or set SHRAMII_MONGOSH_DOCKER_CONTAINER to a MongoDB container"
+            )
         if "test" not in MONGODB_DATABASE.casefold():
             self.fail("SHRAMII_TEST_MONGODB_DATABASE must contain 'test'")
         schema_script = (PROJECT_ROOT / "src/shramii_voice_agent/persistence/schema/mongo.js").read_text()
@@ -58,7 +73,7 @@ class DatabaseSchemaIntegrationTests(unittest.TestCase):
         client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
         try:
             completed = subprocess.run(
-                [mongosh, MONGODB_URI, "--quiet"],
+                mongosh_command,
                 input=script,
                 text=True,
                 capture_output=True,

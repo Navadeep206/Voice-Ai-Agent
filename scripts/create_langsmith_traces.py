@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from datetime import date, time as datetime_time
@@ -83,8 +84,17 @@ def _trace_url(client: Client, run_id: UUID, project_id: UUID) -> str:
     last_error: Exception | None = None
     for attempt in range(5):
         try:
-            run = client.read_run(run_id, project_id=project_id)
-            return client.get_run_url(run=run, project_id=project_id)
+            asyncio.run(
+                client.runs.retrieve(
+                    str(run_id), project_id=str(project_id), selects=["ID"]
+                )
+            )
+            result = asyncio.run(
+                client.runs.get_url(
+                    str(run_id), project_id=str(project_id), trace_id=str(run_id)
+                )
+            )
+            return str(result.url)
         except Exception as exc:
             last_error = exc
             if attempt < 4:

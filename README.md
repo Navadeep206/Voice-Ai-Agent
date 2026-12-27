@@ -130,13 +130,17 @@ credentials, with `python scripts/run_scenarios.py`. See the
 [scenario results](docs/scenario-results.md) for the expected outcomes and
 their verification boundary.
 
-Install the optional test dependency with `python -m pip install -e '.[test]'`
-and run the agent, graph, CLI composition, and persistence boundary tests with
-`python -m pytest -q`.
+Install the project and test dependencies reproducibly with `uv sync --extra
+test`, then run the agent, graph, CLI composition, and persistence boundary
+tests with `uv run pytest -q`. GitHub Actions runs this suite and executes the
+database schema checks against disposable PostgreSQL and MongoDB services.
 
 The suite also includes a fake `BaseChatModel` test for structured extraction.
 Disposable database bootstrap checks for `postgres.sql`, `demo_seed.sql`, and
 `mongo.js` are documented in [docs/testing.md](docs/testing.md).
+Recorded LangSmith links and a three-minute recording plan are in
+[assignment evidence](docs/assignment-evidence.md) and the
+[demo recording guide](docs/demo-recording-guide.md).
 
 ## Configuration
 

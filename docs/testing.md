@@ -1,24 +1,29 @@
 # Testing
 
-Run the isolated agent, graph, persistence-boundary, and fake-model suite with:
+Use the same Python environment locally and in CI:
 
 ```sh
-python -m unittest discover -s tests -v
+uv sync --extra test
+uv run pytest -q
+uv run python scripts/run_scenarios.py
 ```
 
-The database bootstrap checks are opt-in because they create and remove test
-resources. Use a disposable PostgreSQL database whose name contains `test` and
-a disposable MongoDB database whose name contains `test`; do not point these
-variables at the application databases:
+The unit suite needs no credentials. CI also runs the database bootstrap tests
+against disposable PostgreSQL and MongoDB services. The PostgreSQL test creates
+and removes an isolated schema. The MongoDB test executes `mongo.js`, verifies
+its indexes, then drops the test database.
+
+To run database checks locally, use disposable databases whose names contain
+`test`; never point these variables at application databases. MongoDB may run
+locally with `mongosh` installed or in a Docker container named
+`shramii-mongo`:
 
 ```sh
 export SHRAMII_TEST_POSTGRES_DSN='postgresql://.../shramii_test'
 export SHRAMII_TEST_MONGODB_URI='mongodb://...'
 export SHRAMII_TEST_MONGODB_DATABASE='shramii_test'
-python -m unittest tests.test_database_schema_integration -v
+uv run pytest -q tests/test_database_schema_integration.py
 ```
 
-The PostgreSQL test creates a temporary schema, executes `postgres.sql` and
-`demo_seed.sql`, checks seeded visits, and drops that schema. The MongoDB test
-executes `mongo.js` with `mongosh`, verifies its indexes, and drops the named
-test database. The MongoDB check requires `mongosh` on `PATH`.
+For Docker-hosted MongoDB, set `SHRAMII_MONGOSH_DOCKER_CONTAINER=shramii-mongo`.
+The database tests intentionally clean up their temporary schema/database.

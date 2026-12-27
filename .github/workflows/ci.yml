@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: shramii_test
+          POSTGRES_USER: shramii
+          POSTGRES_PASSWORD: shramii_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shramii -d shramii_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SHRAMII_TEST_POSTGRES_DSN: postgresql://shramii:shramii_test@localhost:5432/shramii_test
+      SHRAMII_TEST_MONGODB_URI: mongodb://localhost:27017
+      SHRAMII_TEST_MONGODB_DATABASE: shramii_test
+      SHRAMII_MONGOSH_DOCKER_CONTAINER: shramii-mongo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start disposable MongoDB
+        run: |
+          docker run --detach --name shramii-mongo \
+            --publish 27017:27017 mongo:7 --bind_ip_all
+          for attempt in $(seq 1 30); do
+            if docker exec shramii-mongo mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok' | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec shramii-mongo mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok' | grep -q 1
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install project and test dependencies
+        run: uv sync --extra test
+      - name: Run unit and live schema integration tests
+        run: uv run pytest -q
+      - name: Run all eight assignment scenarios
+        run: uv run python scripts/run_scenarios.py
