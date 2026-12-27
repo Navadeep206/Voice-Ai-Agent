@@ -312,7 +312,7 @@ def run_scenarios(*, live_gemini: bool = False) -> list[tuple[str, str, str]]:
 
     if live_gemini:
         faq_result = agents.faq.answer(
-            "Do you offer appliance repair service for water purifiers?"
+            "Do you provide appliance repairs for a water purifier?"
         )
         assert agents.live_usage is not None
         if (
