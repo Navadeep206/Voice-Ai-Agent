@@ -21,7 +21,10 @@ observable agent contract, then prints this summary:
 | 7 | Asks for a repair price | The local list returns a clearly labeled illustrative range and routes the request for a verified quote to a human. |
 | 8 | Says “Do not call me again” | The calling agent returns a `do_not_call` outcome and suppression intent; the PostgreSQL adapter persists the outcome and customer suppression when configured. |
 
-These results cover the deterministic agent boundary. PostgreSQL and MongoDB
-live behavior requires the schemas and services described in
-[the database setup](data-contracts.md); external telephony and a booking
-platform are not part of this demo.
+The scenario runner intentionally calls agent contracts directly so its eight
+cases stay deterministic and do not depend on external services. It is not the
+end-to-end graph check: `tests/test_workflow.py` exercises graph routing, and
+`shramii-demo --persist --batch-demo` runs the persistent call → details →
+schedule path. PostgreSQL and MongoDB live behavior requires the schemas and
+services described in [the database setup](data-contracts.md); external
+telephony and a booking platform are not part of this demo.

@@ -84,7 +84,22 @@ These examples show the terminal experience:
 
 | Sample pricing | Urgent handoff |
 | --- | --- |
-| The price source labels all amounts as fictional demo values and routes real quote requests to a team member. | ![Urgent issue routed for follow-up](docs/assets/shramii-demo-urgent.png) |
+| [Fictional sample amounts](data/knowledge/price-list.md) are for demonstration only; real repair quotes go to a team member. | Press Enter at the correction prompt, then report smoke or a burning smell at the details prompt to trigger the urgent handoff. |
+
+### Persisted schedule evidence
+
+The following output was captured with
+`uv run shramii-demo --persist --show-schedule` against the configured
+PostgreSQL database. It returned 10 persisted bookings for `2027-01-05` across
+all three technicians:
+
+| Technician | Bookings | Example assignments |
+| --- | ---: | --- |
+| Tech One | 4 | `morning-1` Aarav; `afternoon-1` Kabir |
+| Tech Two | 3 | `morning-1` Diya; `afternoon-1` Vihaan |
+| Tech Three | 3 | `morning-1` Mira; `afternoon-1` Anaya |
+
+The schedule query is read-only. The names and visits are synthetic demo records.
 
 ## Architecture
 

@@ -6,7 +6,9 @@ claim that live external services were used. Use synthetic customer data only.
 ## Before recording
 
 1. Install dependencies with `uv sync --extra test`.
-2. Run `uv run pytest -q` and `uv run python scripts/run_scenarios.py`.
+2. Run `uv run pytest -q` and `uv run python scripts/run_scenarios.py`. The
+   scenario runner checks agent-level outcomes; use the workflow tests and the
+   persisted batch demo to show full graph routing and scheduling.
 3. If showing persistence, use the disposable database setup in
    [testing](testing.md) and the seeded batch command in the README.
 4. If showing real LangSmith traces, configure the Gemini and LangSmith keys
@@ -18,10 +20,15 @@ claim that live external services were used. Use synthetic customer data only.
 | Time | Show | Explain |
 | --- | --- | --- |
 | 0:00–0:25 | README architecture and the LangGraph workflow diagram | The project uses separate calling, detail, FAQ, and schedule components with typed handoffs. |
-| 0:25–1:20 | Run `uv run python scripts/run_scenarios.py` | Show invalid input, no answer, correction/reschedule, vague slot clarification, full slot, urgency, illustrative pricing with quote handoff, and do-not-call handling. |
+| 0:25–1:20 | Run `uv run python scripts/run_scenarios.py` | Show invalid input, no answer, correction/reschedule, vague slot clarification, full slot, urgency, fictional sample pricing with quote handoff, and do-not-call handling. |
 | 1:20–2:05 | Run the unit suite and show the CI workflow | Explain the mocked model test and the disposable PostgreSQL/MongoDB schema tests. Show the test result from the actual run. |
 | 2:05–2:40 | Show the successful LangSmith workflow trace and failed trace | Point out the call-menu to detail extraction to scheduling path, then the intentionally failed routing run. Use the links produced by the script. |
 | 2:40–3:00 | Show the integration design page | Summarize idempotency, stale-slot conflict handling, partial-write recovery, and human handoff. |
+
+For a clean urgent-call capture, press Enter at the menu-correction prompt,
+then enter the smoke or burning-smell report at the appliance-details prompt.
+For database evidence, run `uv run shramii-demo --persist --show-schedule` and
+show the returned bookings by technician; this is a read-only schedule query.
 
 Record the actual terminal and trace pages. Do not edit results into a claim of
 execution that did not happen. Submit the video and trace URLs alongside the
