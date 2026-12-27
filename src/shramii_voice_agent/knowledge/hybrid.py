@@ -39,6 +39,8 @@ class HybridKnowledgeIndex:
 
     def retrieve(self, question: str) -> RetrievalResult | None:
         lexical_result = self._lexical.retrieve(question)
+        if lexical_result is not None and lexical_result.score >= 0.75:
+            return lexical_result
         try:
             vectors = self._document_vectors
             if vectors is None:
