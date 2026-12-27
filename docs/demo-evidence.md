@@ -6,6 +6,7 @@ Verified on 2026-12-27 with synthetic customer and visit details.
 
 - `uv run pytest -q`: 73 passed, 2 skipped. The skipped checks require disposable PostgreSQL and MongoDB test resources; they are not run against application databases.
 - `uv run python scripts/run_scenarios.py`: all 8 assignment scenarios completed.
+- GitHub Actions on commit [`744eb8d`](https://github.com/Navadeep206/Voice-Ai-Agent/actions/runs/52066170624) passed. CI provisions disposable PostgreSQL and MongoDB services, so both live schema integration tests ran there.
 
 ## Configured database connectivity
 
