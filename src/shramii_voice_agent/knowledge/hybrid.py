@@ -61,6 +61,11 @@ class HybridKnowledgeIndex:
         )
         self._vector_store_ready = False
 
+    @property
+    def vector_index_ready(self) -> bool:
+        """Whether source passages have been embedded into the vector store."""
+        return self._vector_store_ready
+
     def retrieve(self, question: str) -> RetrievalResult | None:
         lexical_result = self._lexical.retrieve(question)
         if lexical_result is not None and lexical_result.score >= 0.75:

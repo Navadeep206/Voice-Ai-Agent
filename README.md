@@ -52,6 +52,25 @@ The detail extractor needs `GEMINI_API_KEY`. Without a working Gemini connection
 
 `--batch-demo` requires the schemas and demo seed data. A fresh seed contains 10 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting-list entries for tomorrow's service date. The batch can assign eligible wait-list customers to open slots. It is safe to rerun: existing bookings are retained, and entries already booked are no longer waiting.
 
+Run the eight repeatable graph scenarios with deterministic model output:
+
+```sh
+uv run python scripts/run_scenarios.py
+```
+
+To exercise the same scenarios with live Gemini detail extraction, semantic
+vector retrieval, FAQ synthesis, and one complete call → details → schedule
+graph run, use:
+
+```sh
+uv run python scripts/run_scenarios.py --live-gemini
+```
+
+The live run requires `GEMINI_API_KEY` and network access, sends only synthetic
+questions and visit details to Gemini, and does not write to PostgreSQL or
+MongoDB. It makes model and embedding API requests and may use your account's
+quota.
+
 ## Manual test ideas
 
 Start each scenario with `uv run shramii-demo` unless the row says otherwise.
