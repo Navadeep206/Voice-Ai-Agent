@@ -54,24 +54,12 @@ _ADDRESS = re.compile(
     r"(?:,\s*[A-Z][\w .'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?)?",
     re.I,
 )
-_INDIAN_ADDRESS = re.compile(
-    r"\b(?:flat|apartment|apt\.?|plot|door\s*(?:no\.?|number)|house\s*(?:no\.?|number)|"
-    r"[hd]\.?\s*no\.?)"
-    r"\s*[:#-]?\s*[A-Z0-9/-]+(?:[\s,]+[\w.'/-]+){0,8}"
-    r"[\s,]+[1-9]\d{5}\b",
-    re.I,
-)
 _INDIAN_UNIT = re.compile(
     r"\b(?:flat|apartment|apt\.?|plot|door\s*(?:no\.?|number)|house\s*(?:no\.?|number)|"
-    r"[hd]\.?\s*no\.?)"
-    r"\s*[:#-]?\s*[A-Z0-9/-]+\b",
+    r"[hd]\.?\s*no\.?)\s*[:#-]?\s*(?=[A-Z0-9/-]*\d)[A-Z0-9/-]+\b",
     re.I,
 )
-_INDIAN_LOCALITY_ADDRESS = re.compile(
-    r"\baddress\s+(?:is\s+|:\s*)"
-    r"[\w./#-]+(?:[\s,]+[\w.'/-]+){0,7}[\s,]+[1-9]\d{5}\b",
-    re.I,
-)
+_INDIAN_PIN = re.compile(r"\b(?:pin(?:\s*code)?|pincode|postal\s+code)\s*[:#-]?\s*[1-9]\d{5}\b", re.I)
 
 
 def is_urgent(text: str) -> bool:
@@ -106,8 +94,7 @@ def redact_pii(text: str | None) -> str | None:
     result = _ACCOUNT.sub("[REDACTED_ACCOUNT_NUMBER]", result)
     result = _CARD.sub("[REDACTED_PAYMENT_NUMBER]", result)
     result = _EMAIL.sub("[REDACTED_EMAIL]", result)
-    result = _INDIAN_ADDRESS.sub("[REDACTED_ADDRESS]", result)
-    result = _INDIAN_LOCALITY_ADDRESS.sub("[REDACTED_ADDRESS]", result)
+    result = _INDIAN_PIN.sub("[REDACTED_ADDRESS]", result)
     result = _ADDRESS.sub("[REDACTED_ADDRESS]", result)
     result = _INDIAN_UNIT.sub("[REDACTED_ADDRESS]", result)
     result = _PHONE.sub("[REDACTED_PHONE]", result)

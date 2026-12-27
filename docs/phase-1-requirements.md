@@ -51,7 +51,7 @@ The system has three responsibilities:
 
 ## Data and consistency requirements
 
-- Configure the demo service date with `SHRAMII_SERVICE_DATE` in `YYYY-MM-DD` format. If unset, use the date in the seeded demo data (`2027-01-05`).
+- Configure the demo service date with `SHRAMII_SERVICE_DATE` in `YYYY-MM-DD` format. If unset, use tomorrow; the demo seed uses the database local date plus one day.
 - Keep customer identity, visit status, technician assignment, and slot capacity consistent across agent decisions and database writes.
 - Persist the customer input, normalized/extracted fields, final decision, and handoff reason in a way that can be inspected in the demo.
 - Make repeat processing safe: retrying an operation must not create duplicate visits or double-book a technician slot.

@@ -50,7 +50,7 @@ The detail extractor needs `GEMINI_API_KEY`. Without a working Gemini connection
 | `uv run shramii-demo --persist --show-schedule` | Prints persisted bookings by technician | No |
 | `uv run shramii-demo --persist --show-handoffs` | Prints recent MongoDB human-handoff events | No |
 
-`--batch-demo` requires the schemas and demo seed data. A fresh seed contains 10 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting-list entries for `2027-01-05`. The batch can assign eligible wait-list customers to open slots. It is safe to rerun: existing bookings are retained, and entries already booked are no longer waiting.
+`--batch-demo` requires the schemas and demo seed data. A fresh seed contains 10 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting-list entries for tomorrow's service date. The batch can assign eligible wait-list customers to open slots. It is safe to rerun: existing bookings are retained, and entries already booked are no longer waiting.
 
 ## Manual test ideas
 
@@ -88,10 +88,11 @@ These examples show the terminal experience:
 
 ### Persisted schedule evidence
 
-The following output was captured with
+The following historical output was captured with
 `uv run shramii-demo --persist --show-schedule` against the configured
 PostgreSQL database. It returned 10 persisted bookings for `2027-01-05` across
-all three technicians:
+all three technicians. New seed runs use tomorrow's date, and rerunning the seed
+moves the synthetic records forward while retaining their current statuses:
 
 | Technician | Bookings | Example assignments |
 | --- | ---: | --- |
@@ -156,7 +157,7 @@ Copy `.env.example` to `.env`. Keep `.env` local and never commit credentials.
 | `GEMINI_API_KEY` | Gemini API credential | Live detail extraction and semantic FAQ embeddings |
 | `SHRAMII_GEMINI_MODEL` | Gemini model name (default: `gemini-2.5-flash`) | Gemini features |
 | `POSTGRES_DSN` | PostgreSQL connection string | Any `--persist` command |
-| `SHRAMII_SERVICE_DATE` | Demo service date in `YYYY-MM-DD` format; defaults to the seeded date `2027-01-05` | Persistent schedule, batch, and inspection commands |
+| `SHRAMII_SERVICE_DATE` | Demo service date in `YYYY-MM-DD` format; defaults to tomorrow (the seed uses the database local date) | Persistent schedule, batch, and inspection commands |
 | `MONGODB_URI` | MongoDB connection string | Any `--persist` command |
 | `MONGODB_DATABASE` | MongoDB database name | Any `--persist` command |
 | `LANGSMITH_TRACING` | Enables LangSmith tracing (`true`/`false`) | Tracing only |

@@ -117,6 +117,20 @@ class GuardrailTests(unittest.TestCase):
         self.assertEqual(result.next_step, DetailNextStep.READY_FOR_DECISION)
         self.assertIn("near Lotus Park 560001", extractor.inputs[0])
 
+    def test_indian_unit_redaction_is_narrow_and_does_not_eat_repair_details(self):
+        self.assertEqual(
+            redact_pii("My fridge is leaking near Flat Park, morning-1"),
+            "My fridge is leaking near Flat Park, morning-1",
+        )
+        self.assertEqual(
+            redact_pii("My AC is not cooling, Flat 4B near Lotus Park, morning-1"),
+            "My AC is not cooling, [REDACTED_ADDRESS] near Lotus Park, morning-1",
+        )
+        self.assertEqual(
+            redact_pii("My AC is not cooling, PIN code 560001, morning-1"),
+            "My AC is not cooling, [REDACTED_ADDRESS], morning-1",
+        )
+
     def test_repair_language_is_not_mistaken_for_abuse_or_off_topic(self):
         self.assertIsNone(unsafe_input("My washing machine has a damn leak", context="details"))
         self.assertIsNone(unsafe_input("Technician needs to check weather-stripped door", context="details"))

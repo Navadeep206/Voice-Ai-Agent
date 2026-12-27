@@ -16,15 +16,17 @@ from shramii_voice_agent.safety import is_do_not_call, is_urgent, unsafe_input
 
 CALL_MENU = "Press 1 to confirm your scheduled visit, 2 to cancel, 3 to reschedule."
 _NEGATED_CANCEL = re.compile(
-    r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|no need to)\s+"
-    r"(?:(?:want|need|wish)\s+to\s+)?(?:cancel|cancellation)\b|"
+    r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|"
+    r"not going to|not planning to|not intending to|no need to)\s+"
+    r"(?:(?:want|need|wish|plan|intend)\s+to\s+)?cancel\w*\b|"
     r"(?:रद्द|कैंसिल|निरस्त).{0,12}(?:नहीं|मत)|"
     r"(?:नहीं|मत).{0,12}(?:रद्द|कैंसिल|निरस्त)",
     re.I,
 )
-_CANCEL_INTENT = re.compile(r"\b(cancel|cancellation|call it off)\b|रद्द|कैंसिल|निरस्त", re.I)
+_CANCEL_INTENT = re.compile(r"\b(?:cancel\w*|call it off)\b|रद्द|कैंसिल|निरस्त", re.I)
 _NEGATED_RESCHEDULE = re.compile(
-    r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|no need to)\s+"
+    r"\b(?:don't|do not|never|no longer|cannot|can't|won't|will not|wouldn't|would not|"
+    r"not going to|not planning to|not intending to|no need to)\s+"
     r"(?:(?:want|need|wish)\s+to\s+)?reschedul\w*\b",
     re.I,
 )

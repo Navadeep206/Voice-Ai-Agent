@@ -6,7 +6,8 @@ import argparse
 import json
 import os
 import warnings
-from datetime import date
+from dataclasses import replace
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -17,7 +18,7 @@ from shramii_voice_agent.agents.calling import CALL_MENU, CallingAgent
 from shramii_voice_agent.agents.details import DetailAgent, DetailNextStep
 from shramii_voice_agent.agents.faq import FaqAgent
 from shramii_voice_agent.agents.scheduling import SchedulePlanner, ScheduleRequest
-from shramii_voice_agent.domain.enums import Language, VisitStatus
+from shramii_voice_agent.domain.enums import HandoffReason, Language, VisitStatus
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
 from shramii_voice_agent.graph.workflow import WorkflowServices, build_voice_graph
 from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever, LocalKnowledgeIndex
@@ -26,14 +27,12 @@ from shramii_voice_agent.llm.gemini import create_gemini_detail_extractor
 from shramii_voice_agent.persistence.factory import create_workflow_persistence
 from shramii_voice_agent.persistence.postgres import ScheduleSnapshot
 
-SERVICE_DATE = date(2027, 1, 5)
-
 
 def _configured_service_date() -> date:
-    """Use the explicit demo date when configured, otherwise the seeded date."""
+    """Use an explicit demo date when configured, otherwise tomorrow."""
     configured = os.environ.get("SHRAMII_SERVICE_DATE", "").strip()
     if not configured:
-        return SERVICE_DATE
+        return date.today() + timedelta(days=1)
     try:
         parsed = date.fromisoformat(configured)
         if parsed.isoformat() != configured:
@@ -283,7 +282,7 @@ def _interactive(persistence) -> int:
 
     call_result = result["call_result"]
     if call_result.next_step.value != "collect_details":
-        if persistence is not None and call_result.response.outcome.value == "cancelled":
+        if persistence is not None and _should_refill_waitlist(call_result):
             _run_waitlist_schedule(graph, persistence)
         return 0
 
@@ -292,7 +291,7 @@ def _interactive(persistence) -> int:
         result = graph.invoke({"operation": "call_follow_up", "follow_up_text": correction})
         _print_result(result)
         if result["call_result"].next_step.value != "collect_details":
-            if persistence is not None and result["call_result"].response.outcome.value == "cancelled":
+            if persistence is not None and _should_refill_waitlist(result["call_result"]):
                 _run_waitlist_schedule(graph, persistence)
             return 0
 
@@ -320,9 +319,38 @@ def _interactive(persistence) -> int:
     _print_result(result)
     if result.get("detail_result") is not None and result["detail_result"].next_step == DetailNextStep.ASK_CLARIFICATION:
         print("Clarification limit reached; a team member must follow up before scheduling.")
+        if persistence is not None:
+            unresolved = replace(
+                result["detail_result"],
+                next_step=DetailNextStep.HUMAN_HANDOFF,
+                message="The required visit details remained unclear after two clarifications.",
+                handoff_reason=HandoffReason.UNCLEAR_DETAILS,
+            )
+            persistence.record_details(
+                services.calling.interaction_id,
+                services.calling.customer_id,
+                services.calling.visit_id,
+                unresolved,
+                attempt_number=detail_attempt_number + 1,
+            )
+            _run_waitlist_schedule(graph, persistence)
+    elif (
+        persistence is not None
+        and result.get("detail_result") is not None
+        and result["detail_result"].next_step == DetailNextStep.HUMAN_HANDOFF
+    ):
+        _run_waitlist_schedule(graph, persistence)
     if persistence is not None:
         print("Database persistence completed for recorded workflow outcomes.")
     return 0
+
+
+def _should_refill_waitlist(call_result) -> bool:
+    """Release capacity after cancellation, rescheduling, or human escalation."""
+    return (
+        call_result.handoff_reason is not None
+        or call_result.response.outcome.value in {"cancelled", "reschedule_requested"}
+    )
 
 
 def _invoke_menu(graph, choice: str) -> dict[str, object]:

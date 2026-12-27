@@ -36,6 +36,30 @@ class CallingAgentTests(unittest.TestCase):
         result = caller.handle_follow_up_text("मैं घर पर नहीं रहूँगा")
         self.assertEqual(result.response.outcome, CallOutcome.RESCHEDULE_REQUESTED)
 
+    def test_cancel_negation_does_not_cancel_visit(self) -> None:
+        caller = _caller()
+        caller.handle_menu_response("1")
+
+        result = caller.handle_follow_up_text("I am not going to cancel my visit")
+
+        self.assertEqual(result.response.outcome, CallOutcome.CONFIRMED)
+
+    def test_inflected_cancel_request_is_recognized(self) -> None:
+        caller = _caller()
+        caller.handle_menu_response("1")
+
+        result = caller.handle_follow_up_text("Please cancel my visit")
+
+        self.assertEqual(result.response.outcome, CallOutcome.CANCELLED)
+
+    def test_reschedule_negation_does_not_reschedule_visit(self) -> None:
+        caller = _caller()
+        caller.handle_menu_response("1")
+
+        result = caller.handle_follow_up_text("I am not planning to reschedule")
+
+        self.assertEqual(result.response.outcome, CallOutcome.CONFIRMED)
+
     def test_stop_contact_sets_suppression(self) -> None:
         caller = _caller()
         result = caller.handle_menu_response("Do not call me again")

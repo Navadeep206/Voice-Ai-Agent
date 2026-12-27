@@ -1,19 +1,23 @@
 from contextlib import redirect_stdout
-from datetime import date, time
+from datetime import date, time, timedelta
 from io import StringIO
 import unittest
 from unittest.mock import patch
 from uuid import UUID
+from types import SimpleNamespace
 
 from shramii_voice_agent.cli import (
     _interactive,
+    _configured_service_date,
     _knowledge_index,
     _run_detail_operation,
     _schedule_state,
+    _services,
     main,
 )
-from shramii_voice_agent.agents.details import DetailNextStep
-from shramii_voice_agent.domain.enums import AssignmentStatus, VisitStatus, WaitingListStatus
+from shramii_voice_agent.agents.calling import CallingAgent
+from shramii_voice_agent.agents.details import DetailAgentResult, DetailNextStep
+from shramii_voice_agent.domain.enums import AssignmentStatus, DetailField, VisitStatus, WaitingListStatus
 from shramii_voice_agent.domain.models import (
     ScheduleAssignmentRecord,
     ServiceSlotRecord,
@@ -133,6 +137,89 @@ class CliBatchTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertEqual(prompt.call_count, 2)
+
+    def test_reschedule_correction_triggers_waitlist_refill(self) -> None:
+        class _Persistence:
+            loads = 0
+
+            def load_schedule_snapshot(self, service_date):
+                self.loads += 1
+                return ScheduleSnapshot((), (), (), ())
+
+        persistence = _Persistence()
+        services = _services()
+        with (
+            patch("shramii_voice_agent.cli._services", return_value=services),
+            patch.dict("os.environ", {"SHRAMII_SERVICE_DATE": ""}),
+            patch.dict("os.environ", {"LANGSMITH_TRACING": "false"}),
+            patch("builtins.input", side_effect=["1", "Actually, I will not be home"]),
+            redirect_stdout(StringIO()),
+        ):
+            result = _interactive(persistence)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(persistence.loads, 1)
+
+    def test_default_service_date_is_tomorrow_and_explicit_date_wins(self) -> None:
+        with patch.dict("os.environ", {"SHRAMII_SERVICE_DATE": ""}):
+            self.assertEqual(_configured_service_date(), date.today() + timedelta(days=1))
+        with patch.dict("os.environ", {"SHRAMII_SERVICE_DATE": "2027-01-05"}):
+            self.assertEqual(_configured_service_date(), date(2027, 1, 5))
+
+    def test_exhausted_clarifications_are_persisted_as_handoff_and_refill_waitlist(self) -> None:
+        interaction_id = UUID("90000000-0000-4000-8000-000000000001")
+        customer_id = UUID("10000000-0000-4000-8000-000000000001")
+        visit_id = UUID("30000000-0000-4000-8000-000000000001")
+        caller = CallingAgent(
+            interaction_id=interaction_id,
+            customer_id=customer_id,
+            visit_id=visit_id,
+        )
+        call_result = caller.handle_menu_response("1")
+        unresolved = DetailAgentResult(
+            transcript_text="Fridge issue",
+            details=None,
+            next_step=DetailNextStep.ASK_CLARIFICATION,
+            message="Please provide the missing slot code.",
+            clarification_fields=(DetailField.PREFERRED_SLOT_CODE,),
+        )
+
+        class _Graph:
+            def invoke(self, state):
+                if state["operation"] == "call_menu":
+                    return {"call_result": call_result}
+                if state["operation"] == "details":
+                    return {"detail_result": unresolved}
+                return {"schedule_result": None}
+
+        class _Persistence:
+            def __init__(self):
+                self.details = []
+                self.loads = 0
+
+            def record_details(self, *args, **kwargs):
+                self.details.append((args, kwargs))
+
+            def load_schedule_snapshot(self, service_date):
+                self.loads += 1
+                return ScheduleSnapshot((), (), (), ())
+
+        persistence = _Persistence()
+        services = SimpleNamespace(calling=caller)
+        with (
+            patch("shramii_voice_agent.cli._services", return_value=services),
+            patch("shramii_voice_agent.cli.build_voice_graph", return_value=_Graph()),
+            patch.dict("os.environ", {"LANGSMITH_TRACING": "false"}),
+            patch("builtins.input", side_effect=["1", "", "Fridge issue", "unclear", "still unclear"]),
+            redirect_stdout(StringIO()),
+        ):
+            result = _interactive(persistence)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(persistence.details), 1)
+        self.assertEqual(persistence.details[0][0][:3], (interaction_id, customer_id, visit_id))
+        self.assertEqual(persistence.details[0][0][3].next_step, DetailNextStep.HUMAN_HANDOFF)
+        self.assertEqual(persistence.loads, 2)  # one slot display and one wait-list refill
 
     def test_detail_clarification_does_not_load_schedule_snapshot(self) -> None:
         class _Graph:
