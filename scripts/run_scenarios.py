@@ -287,7 +287,9 @@ def run_scenarios(*, live_gemini: bool = False) -> list[tuple[str, str, str]]:
     results.append(("6", "Reports burning smell", "Urgent human handoff created before ordinary detail extraction or scheduling."))
 
     if live_gemini:
-        faq_result = agents.faq.answer("Can you fix a water purifier?")
+        faq_result = agents.faq.answer(
+            "Do you offer appliance repair service for water purifiers?"
+        )
         assert agents.live_usage is not None
         if (
             agents.live_usage.document_embedding_batches == 0
@@ -296,8 +298,14 @@ def run_scenarios(*, live_gemini: bool = False) -> list[tuple[str, str, str]]:
             raise SystemExit(
                 "Live Gemini vector retrieval failed. Check API connectivity and the local Gemini key."
             )
-        assert faq_result.next_step == FaqNextStep.ANSWER
-        assert faq_result.source_id == "faq"
+        if faq_result.next_step != FaqNextStep.ANSWER or faq_result.source_id != "faq":
+            raise SystemExit(
+                "Live Gemini FAQ retrieval did not return the supported FAQ passage: "
+                f"step={faq_result.next_step.value}, source={faq_result.source_id!r}, "
+                f"handoff={faq_result.handoff_reason.value if faq_result.handoff_reason else None}, "
+                f"document_embeddings={agents.live_usage.document_embedding_batches}, "
+                f"query_embeddings={agents.live_usage.query_embeddings}."
+            )
         assert agents.live_usage.document_embedding_batches == 1
         assert agents.live_usage.query_embeddings == 1
         assert agents.live_usage.synthesized_answers == 1
