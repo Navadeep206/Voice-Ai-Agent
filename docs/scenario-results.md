@@ -38,7 +38,16 @@ that Gemini document/query embeddings and answer synthesis succeeded; an API
 failure ends the command with a clear error rather than counting as a pass.
 Only synthetic inputs are sent and no databases are written. Model request
 traces appear in LangSmith when tracing is enabled. The persistent batch demo
-continues to use a deterministic extractor so database scheduling results
-remain repeatable. PostgreSQL and MongoDB behavior requires the schemas and
-services described in [the database setup](data-contracts.md); external
-telephony and a booking platform are not part of this demo.
+uses a deterministic extractor by default so database scheduling results
+remain repeatable. For a live-model database demonstration, run:
+
+```sh
+uv run shramii-demo --persist --batch-demo --live-gemini
+```
+
+This replaces the batch detail extractor with Gemini and persists the run, so
+use a demo database and service date. The command exits unsuccessfully when
+Gemini cannot produce schedulable details; a deterministic fallback is not
+counted as a live-model pass. PostgreSQL and MongoDB behavior requires the
+schemas and services described in [the database setup](data-contracts.md);
+external telephony and a booking platform are not part of this demo.

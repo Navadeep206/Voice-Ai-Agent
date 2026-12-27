@@ -47,10 +47,17 @@ The detail extractor needs `GEMINI_API_KEY`. Without a working Gemini connection
 | `uv run shramii-demo` | Interactive terminal simulation | No |
 | `uv run shramii-demo --persist` | Interactive flow with PostgreSQL and MongoDB persistence | Yes |
 | `uv run shramii-demo --persist --batch-demo` | Deterministic seeded call → details → schedule workflow | Yes |
+| `uv run shramii-demo --persist --batch-demo --live-gemini` | Seeded call → Gemini detail extraction → schedule workflow | Yes; requires `GEMINI_API_KEY` |
 | `uv run shramii-demo --persist --show-schedule` | Prints persisted bookings by technician | No |
 | `uv run shramii-demo --persist --show-handoffs` | Prints recent MongoDB human-handoff events | No |
 
 `--batch-demo` requires the schemas and demo seed data. A fresh seed contains 10 visits, 3 technicians, 12 service slots, 6 existing bookings, and 4 waiting-list entries for tomorrow's service date. The batch can assign eligible wait-list customers to open slots. It is safe to rerun: existing bookings are retained, and entries already booked are no longer waiting.
+
+Use `--live-gemini` with `--batch-demo` to replace the batch's deterministic
+detail extractor with Gemini. This mode requires working Gemini API access and
+fails if Gemini does not return schedulable details; it still uses synthetic
+customer data and writes the resulting workflow to the configured databases.
+Keep the deterministic command for repeatable database-seed demonstrations.
 
 Run the eight repeatable graph scenarios with deterministic model output:
 

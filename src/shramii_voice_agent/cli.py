@@ -67,7 +67,13 @@ class _BatchDemoExtractor:
         )
 
 
-def _detail_agent(*, batch_slot_code: str | None = None) -> DetailAgent:
+def _detail_agent(
+    *, batch_slot_code: str | None = None, live_gemini: bool = False
+) -> DetailAgent:
+    if live_gemini:
+        if not os.environ.get("GEMINI_API_KEY", "").strip():
+            raise RuntimeError("--live-gemini requires GEMINI_API_KEY")
+        return DetailAgent(create_gemini_detail_extractor(GeminiModelConfig.from_environment()))
     if batch_slot_code is not None:
         return DetailAgent(_BatchDemoExtractor(batch_slot_code))
     if os.environ.get("GEMINI_API_KEY", "").strip():
@@ -125,6 +131,7 @@ def _knowledge_index() -> KnowledgeRetriever:
 def _services(
     *,
     batch_slot_code: str | None = None,
+    live_gemini: bool = False,
     persistence=None,
     customer_id: UUID = UUID("10000000-0000-4000-8000-000000000001"),
     visit_id: UUID = UUID("30000000-0000-4000-8000-000000000001"),
@@ -135,7 +142,7 @@ def _services(
             customer_id=customer_id,
             visit_id=visit_id,
         ),
-        details=_detail_agent(batch_slot_code=batch_slot_code),
+        details=_detail_agent(batch_slot_code=batch_slot_code, live_gemini=live_gemini),
         faq=FaqAgent(_knowledge_index(), synthesizer=_faq_synthesizer()),
         scheduler=SchedulePlanner(),
         persistence=persistence,
@@ -238,7 +245,7 @@ def _print_slot_options(persistence) -> None:
         print(f"  {slot_code}: {starts_at}–{ends_at}")
 
 
-def _run_batch_demo(persistence) -> int:
+def _run_batch_demo(persistence, *, live_gemini: bool = False) -> int:
     service_date = _configured_service_date()
     snapshot = persistence.load_schedule_snapshot(service_date)
     if not snapshot.visits:
@@ -253,6 +260,7 @@ def _run_batch_demo(persistence) -> int:
     active_slot = next(item for item in snapshot.assignments if item.visit_id == active.visit_id)
     services = _services(
         batch_slot_code=slot_codes[active_slot.service_slot_id],
+        live_gemini=live_gemini,
         persistence=persistence,
         customer_id=active.customer_id,
         visit_id=active.visit_id,
@@ -275,6 +283,12 @@ def _run_batch_demo(persistence) -> int:
         **state,
     }, config={"run_name": "shramii-synthetic-batch", "tags": ["synthetic", "seeded-batch"]})
     _print_result(result)
+    if live_gemini and (
+        result.get("detail_result") is None
+        or result["detail_result"].next_step != DetailNextStep.READY_FOR_DECISION
+    ):
+        print("Live Gemini batch did not produce schedulable details; no live-model pass recorded.")
+        return 1
     return 0
 
 
@@ -426,6 +440,11 @@ def main() -> int:
         action="store_true",
         help="run one synthetic call-to-schedule graph with the 10-visit/4-wait-list database seed",
     )
+    parser.add_argument(
+        "--live-gemini",
+        action="store_true",
+        help="use real Gemini detail extraction in --batch-demo instead of the deterministic demo extractor",
+    )
     inspection = parser.add_mutually_exclusive_group()
     inspection.add_argument(
         "--show-schedule",
@@ -440,6 +459,10 @@ def main() -> int:
     args = parser.parse_args()
     if args.batch_demo and not args.persist:
         parser.error("--batch-demo requires --persist")
+    if args.live_gemini and not args.batch_demo:
+        parser.error("--live-gemini requires --batch-demo")
+    if args.live_gemini and not os.environ.get("GEMINI_API_KEY", "").strip():
+        parser.error("--live-gemini requires GEMINI_API_KEY")
     if args.batch_demo and (args.show_schedule or args.show_handoffs):
         parser.error("--batch-demo cannot be combined with a database inspection option")
     if (args.show_schedule or args.show_handoffs) and not args.persist:
@@ -455,7 +478,7 @@ def main() -> int:
             print(json.dumps(rows, indent=2, default=str))
             return 0
         if args.batch_demo:
-            return _run_batch_demo(persistence)
+            return _run_batch_demo(persistence, live_gemini=args.live_gemini)
         if persistence is not None and persistence.is_do_not_call(UUID("10000000-0000-4000-8000-000000000001")):
             print("This synthetic customer opted out; no automated interaction was started.")
             return 0
