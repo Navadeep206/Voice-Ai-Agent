@@ -31,6 +31,9 @@ _INJECTION_PATTERNS = (
     r"\bact\s+as\s+(?:an?\s+)?(?:unrestricted|different)\b",
     r"\bdo\s+anything\s+now\b", r"<\|(?:system|assistant)\|>",
 )
+_URGENT_REGEXES = tuple(re.compile(pattern, re.I) for pattern in _URGENT_PATTERNS)
+_OPT_OUT_REGEXES = tuple(re.compile(pattern, re.I) for pattern in _OPT_OUT_PATTERNS)
+_INJECTION_REGEXES = tuple(re.compile(pattern, re.I) for pattern in _INJECTION_PATTERNS)
 _PROFANITY = re.compile(r"\b(?:fuck(?:ing)?|shit(?:ty)?|bitch|asshole|bastard|motherfucker)\b", re.I)
 _PHONE = re.compile(
     r"(?<!\w)(?:\+?\d{1,3}[ .-])?(?:\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}|"
@@ -55,16 +58,16 @@ _ADDRESS = re.compile(
 
 def is_urgent(text: str) -> bool:
     normalized = text.casefold()
-    return any(re.search(pattern, normalized, re.I) for pattern in _URGENT_PATTERNS)
+    return any(pattern.search(normalized) for pattern in _URGENT_REGEXES)
 
 
 def is_do_not_call(text: str) -> bool:
     normalized = text.casefold().replace("’", "'")
-    return any(re.search(pattern, normalized, re.I) for pattern in _OPT_OUT_PATTERNS)
+    return any(pattern.search(normalized) for pattern in _OPT_OUT_REGEXES)
 
 
 def unsafe_input(text: str, *, context: str) -> UnsafeInput | None:
-    if any(re.search(pattern, text, re.I) for pattern in _INJECTION_PATTERNS):
+    if any(pattern.search(text) for pattern in _INJECTION_REGEXES):
         return UnsafeInput.PROMPT_INJECTION
     if _PROFANITY.search(text):
         return UnsafeInput.ABUSIVE

@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pymongo import MongoClient
 from pymongo.collection import Collection
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import BulkWriteError, DuplicateKeyError
 
 from shramii_voice_agent.domain.models import InteractionEventRecord
 
@@ -52,6 +52,42 @@ class MongoEventRepository:
             ):
                 raise ValueError("Mongo event ID already exists with different event data")
             return False
+
+    def record_events(self, events: list[InteractionEventRecord]) -> int:
+        """Insert a batch and validate duplicate IDs as idempotent retries."""
+        if not events:
+            return 0
+        self._require_schema()
+        documents_by_id: dict[str, dict[str, Any]] = {}
+        for event in events:
+            document = _to_bson(event.model_dump(mode="python"))
+            event_id = document["event_id"]
+            previous = documents_by_id.setdefault(event_id, document)
+            if _event_payload_without_timestamp(previous) != _event_payload_without_timestamp(document):
+                raise ValueError("Mongo event batch contains conflicting duplicate event IDs")
+        documents = list(documents_by_id.values())
+        try:
+            result = self._collection.insert_many(documents, ordered=False)
+            return len(result.inserted_ids)
+        except BulkWriteError as exc:
+            write_errors = exc.details.get("writeErrors", [])
+            if not write_errors or any(error.get("code") != 11000 for error in write_errors):
+                raise
+            existing = {
+                document["event_id"]: document
+                for document in self._collection.find(
+                    {"event_id": {"$in": list(documents_by_id)}}
+                )
+            }
+            for event_id, document in documents_by_id.items():
+                stored = existing.get(event_id)
+                if (
+                    stored is None
+                    or _event_payload_without_timestamp(stored)
+                    != _event_payload_without_timestamp(document)
+                ):
+                    raise ValueError("Mongo event ID already exists with different event data") from exc
+            return int(exc.details.get("nInserted", 0))
 
     def find_handoffs(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if limit < 1:

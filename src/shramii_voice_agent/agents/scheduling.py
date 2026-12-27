@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import date, time
 from typing import Callable, Iterable
@@ -59,6 +60,37 @@ class SchedulePlanEntry:
     available_slot_codes: tuple[str, ...] = ()
 
 
+class _OccupiedIntervalIndex:
+    """Index occupied intervals per technician for logarithmic overlap checks."""
+
+    def __init__(self) -> None:
+        self._by_technician: dict[UUID, tuple[list[time], list[time], list[time]]] = {}
+
+    def add(self, technician_id: UUID, starts_at: time, ends_at: time) -> None:
+        starts, ends, prefix_max_ends = self._by_technician.setdefault(
+            technician_id, ([], [], [])
+        )
+        index = bisect_left(starts, starts_at)
+        starts.insert(index, starts_at)
+        ends.insert(index, ends_at)
+        if index:
+            prefix_max_ends.insert(index, max(ends_at, prefix_max_ends[index - 1]))
+        else:
+            prefix_max_ends.insert(index, ends_at)
+        for position in range(index + 1, len(starts)):
+            prefix_max_ends[position] = max(
+                prefix_max_ends[position - 1], ends[position]
+            )
+
+    def overlaps(self, technician_id: UUID, starts_at: time, ends_at: time) -> bool:
+        indexed = self._by_technician.get(technician_id)
+        if indexed is None:
+            return False
+        starts, _, prefix_max_ends = indexed
+        position = bisect_left(starts, ends_at)
+        return position > 0 and prefix_max_ends[position - 1] > starts_at
+
+
 class SchedulePlanner:
     """Create a capacity-safe schedule plan without performing persistence I/O."""
 
@@ -94,11 +126,10 @@ class SchedulePlanner:
         if unknown_active_slots:
             raise ValueError("slot snapshot is missing an active booking's service slot")
         assigned_visit_ids = {item.visit_id for item in assignments}
-        occupied_intervals = [
-            (slot.technician_id, slot.starts_at, slot.ends_at)
-            for slot_id in occupied_slot_ids
-            if (slot := slot_by_id.get(slot_id)) is not None
-        ]
+        occupied_intervals = _OccupiedIntervalIndex()
+        for slot_id in occupied_slot_ids:
+            slot = slot_by_id[slot_id]
+            occupied_intervals.add(slot.technician_id, slot.starts_at, slot.ends_at)
         ordered_slots = sorted(
             slots_list,
             key=lambda slot: (slot.starts_at, str(slot.technician_id), slot.slot_code),
@@ -160,7 +191,9 @@ class SchedulePlanner:
             available = [
                 slot for slot in ordered_slots
                 if slot.service_slot_id not in occupied_slot_ids
-                and not self._overlaps_occupied(slot, occupied_intervals)
+                and not occupied_intervals.overlaps(
+                    slot.technician_id, slot.starts_at, slot.ends_at
+                )
             ]
             selected = self._select_slot(request, available)
             if selected is None:
@@ -189,7 +222,7 @@ class SchedulePlanner:
             )
             occupied_slot_ids.add(selected.service_slot_id)
             assigned_visit_ids.add(request.visit_id)
-            occupied_intervals.append((selected.technician_id, selected.starts_at, selected.ends_at))
+            occupied_intervals.add(selected.technician_id, selected.starts_at, selected.ends_at)
             is_waiting = request.waiting_entry_id is not None
             reason = (
                 f"Eligible wait-list entry assigned to available slot {selected.slot_code}."
@@ -236,18 +269,6 @@ class SchedulePlanner:
             raise ValueError("existing bookings contain multiple active assignments for one visit")
         if len(slot_ids) != len(set(slot_ids)):
             raise ValueError("existing bookings contain multiple active assignments for one slot")
-
-    @staticmethod
-    def _overlaps_occupied(
-        slot: ServiceSlotRecord,
-        occupied: list[tuple[UUID, time, time]],
-    ) -> bool:
-        return any(
-            technician_id == slot.technician_id
-            and slot.starts_at < ends_at
-            and starts_at < slot.ends_at
-            for technician_id, starts_at, ends_at in occupied
-        )
 
     @staticmethod
     def _select_slot(

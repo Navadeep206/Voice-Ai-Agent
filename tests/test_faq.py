@@ -117,3 +117,24 @@ class FaqAgentTests(unittest.TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual(result.chunk.source_id, "faq")
+
+    def test_chunk_terms_are_computed_once_when_index_is_built(self) -> None:
+        class _CountingIndex(LocalKnowledgeIndex):
+            term_calls = 0
+
+            @classmethod
+            def _terms(cls, text):
+                cls.term_calls += 1
+                return super()._terms(text)
+
+        index = _CountingIndex([
+            KnowledgeChunk("faq", "Visits", "Visit scheduling details."),
+            KnowledgeChunk("faq", "Slots", "Available time slots."),
+        ])
+        calls_after_build = _CountingIndex.term_calls
+
+        index.retrieve("available slots")
+        index.retrieve("visit details")
+
+        self.assertEqual(calls_after_build, 2)
+        self.assertEqual(_CountingIndex.term_calls, calls_after_build + 2)

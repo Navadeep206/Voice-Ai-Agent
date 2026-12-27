@@ -12,6 +12,7 @@ Describe the boundaries and data flow implemented by the Shramii Voice AI Agent.
 - **Data contracts:** Use Pydantic 2 at the domain boundaries to validate agent input/output and serialize the shared JSON shapes.
 - **Model boundary:** Keep LangChain model construction and structured-output adapters in `llm/`; agent modules own task-specific decisions and call that boundary.
 - **Data:** PostgreSQL is the source of truth for customers, visits, technicians, waiting-list entries, responses, and schedule assignments. MongoDB stores flexible transcripts, extracted payloads, and decision/handoff records.
+- **Persistence efficiency:** PostgreSQL connections are reused through a bounded process-local pool. Schedule writes are batched in one transaction, and schedule events use one MongoDB bulk insert with idempotent duplicate validation.
 - **External services:** Put language-model and database access behind configuration and adapter boundaries. Mock mode remains available for deterministic local demonstrations; provider credentials never live in source control.
 - **Presentation:** Keep terminal input/output in the CLI adapter. Agent modules return typed results and do not print directly.
 - **Integration design:** Describe booking-platform APIs and webhooks in a separate design artifact. The assignment demo does not connect to a real booking platform.
@@ -55,6 +56,8 @@ flowchart TD
 ```
 
 The graph coordinates one interaction at a time. Each run carries an interaction identifier and customer/visit identifiers; the graph itself has no checkpoint store, so its in-memory calling state does not survive a process restart. Persistence event IDs are stable for supported retries. Agent results are explicit values; graph routing examines status and confidence fields rather than parsing user-facing prose.
+
+The CLI loads the PostgreSQL schedule snapshot only after detail extraction is complete. Clarification turns do not need technician or wait-list data. Static FAQ and price-list content is loaded once per process, while lexical chunk tokens and successful semantic document vectors are cached with their respective index objects.
 
 ## Failure boundaries
 

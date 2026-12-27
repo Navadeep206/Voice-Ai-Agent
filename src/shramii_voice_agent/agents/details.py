@@ -101,19 +101,11 @@ class DetailAgent:
                 "I couldn’t safely structure those details. A team member will follow up.",
             )
 
-        if extracted.confidence < self._confidence_threshold:
-            if not extracted.uncertain_fields:
-                return self._handoff(
-                    transcript,
-                    HandoffReason.UNCLEAR_DETAILS,
-                    "I’m not confident I understood the details. A team member will follow up.",
-                )
-            return DetailAgentResult(
-                transcript_text=transcript_text,
-                details=extracted,
-                next_step=DetailNextStep.ASK_CLARIFICATION,
-                message=self._clarification_message(extracted.uncertain_fields),
-                clarification_fields=tuple(extracted.uncertain_fields),
+        if extracted.confidence < self._confidence_threshold and not extracted.uncertain_fields:
+            return self._handoff(
+                transcript,
+                HandoffReason.UNCLEAR_DETAILS,
+                "I’m not confident I understood the details. A team member will follow up.",
             )
 
         if extracted.uncertain_fields:

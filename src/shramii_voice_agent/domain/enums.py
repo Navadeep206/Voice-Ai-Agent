@@ -4,6 +4,8 @@ from enum import StrEnum
 
 
 class VisitStatus(StrEnum):
+    """Visit states shared with the PostgreSQL status constraint."""
+
     SCHEDULED = "scheduled"
     CONFIRMED = "confirmed"
     CANCELLED = "cancelled"
@@ -13,6 +15,8 @@ class VisitStatus(StrEnum):
 
 
 class WaitingListStatus(StrEnum):
+    """Persisted wait-list lifecycle, including states beyond the mock flow."""
+
     WAITING = "waiting"
     OFFERED = "offered"
     BOOKED = "booked"
@@ -20,13 +24,15 @@ class WaitingListStatus(StrEnum):
 
 
 class CallOutcome(StrEnum):
+    """Call outcomes shared with persistence and future provider adapters."""
+
     CONFIRMED = "confirmed"
     CANCELLED = "cancelled"
     RESCHEDULE_REQUESTED = "reschedule_requested"
     NO_ANSWER = "no_answer"
     INVALID_INPUT = "invalid_input"
     DO_NOT_CALL = "do_not_call"
-    CALL_FAILED = "call_failed"
+    CALL_FAILED = "call_failed"  # The text-only simulator has no telephony failure path.
 
 
 class AssignmentStatus(StrEnum):

@@ -70,12 +70,6 @@ class CallingAgent:
         self._attempt_number = 0
         self._invalid_attempts = 0
         self._state = _SessionState.MENU
-        self._selected_option: str | None = None
-
-    def start_message(self) -> str:
-        """Return the assignment's exact menu prompt."""
-        self._require_state(_SessionState.MENU)
-        return CALL_MENU
 
     def handle_menu_response(self, text: str | None) -> CallingAgentResult:
         """Record one menu turn, including no-answer and malformed input."""
@@ -109,7 +103,6 @@ class CallingAgent:
 
         option = normalized if normalized in {"1", "2", "3"} else None
         if option == "1":
-            self._selected_option = option
             self._state = _SessionState.DETAILS
             return self._finish(
                 CallOutcome.CONFIRMED,
@@ -128,7 +121,6 @@ class CallingAgent:
                 transcript_text=text,
             )
         if option == "3":
-            self._selected_option = option
             self._state = _SessionState.DETAILS
             return self._finish(
                 CallOutcome.RESCHEDULE_REQUESTED,

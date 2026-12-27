@@ -68,6 +68,9 @@ class LocalKnowledgeIndex:
         if any(not chunk.text.strip() for chunk in chunks):
             raise ValueError("knowledge passages cannot be blank")
         self._chunks = tuple(chunks)
+        self._chunk_terms = tuple(
+            frozenset(self._terms(f"{chunk.title} {chunk.text}")) for chunk in self._chunks
+        )
 
     @property
     def chunks(self) -> tuple[KnowledgeChunk, ...]:
@@ -115,8 +118,7 @@ class LocalKnowledgeIndex:
         if not query_terms:
             return None
         ranked: list[RetrievalResult] = []
-        for chunk in self._chunks:
-            source_terms = self._terms(f"{chunk.title} {chunk.text}")
+        for chunk, source_terms in zip(self._chunks, self._chunk_terms, strict=True):
             overlap = query_terms & source_terms
             score = len(overlap) / len(query_terms)
             if score:

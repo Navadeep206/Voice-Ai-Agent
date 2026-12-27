@@ -24,10 +24,16 @@ class _PostgresRecorder:
 class _MongoRecorder:
     def __init__(self) -> None:
         self.events = []
+        self.event_batches = []
 
     def record_event(self, event) -> bool:
         self.events.append(event)
         return True
+
+    def record_events(self, events) -> int:
+        self.event_batches.append(tuple(events))
+        self.events.extend(events)
+        return len(events)
 
 
 class WorkflowPersistenceTests(unittest.TestCase):
@@ -92,3 +98,4 @@ class WorkflowPersistenceTests(unittest.TestCase):
         ]
         self.assertEqual(len(handoffs), 1)
         self.assertEqual(handoffs[0].event_type, InteractionEventType.HUMAN_HANDOFF)
+        self.assertEqual(len(mongo.event_batches), 1)

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import warnings
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -59,6 +61,7 @@ def _detail_agent(*, batch_slot_code: str | None = None) -> DetailAgent:
     return DetailAgent(_UnconfiguredExtractor())
 
 
+@lru_cache(maxsize=1)
 def _knowledge_index() -> KnowledgeRetriever:
     project_root = Path(__file__).resolve().parents[2]
     lexical = LocalKnowledgeIndex.from_files([
@@ -269,11 +272,21 @@ def _invoke_menu(graph, choice: str) -> dict[str, object]:
 
 
 def _run_detail_operation(graph, persistence, visit_id: UUID, transcript: str) -> dict[str, object]:
-    state: dict[str, object] = {"operation": "details", "detail_transcript": transcript}
-    if persistence is not None:
-        snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
-        state.update(_schedule_state(snapshot, visit_id))
-    return graph.invoke(state)
+    result = graph.invoke({"operation": "details", "detail_transcript": transcript})
+    detail_result = result.get("detail_result")
+    if (
+        persistence is None
+        or detail_result is None
+        or detail_result.next_step != DetailNextStep.READY_FOR_DECISION
+    ):
+        return result
+
+    snapshot = persistence.load_schedule_snapshot(SERVICE_DATE)
+    schedule_result = graph.invoke({
+        "operation": "schedule",
+        **_schedule_state(snapshot, visit_id),
+    })
+    return {**result, **schedule_result}
 
 
 def _run_waitlist_schedule(graph, persistence) -> None:
@@ -297,11 +310,34 @@ def main() -> int:
         action="store_true",
         help="run one synthetic call-to-schedule graph with the 10-visit/4-wait-list database seed",
     )
+    inspection = parser.add_mutually_exclusive_group()
+    inspection.add_argument(
+        "--show-schedule",
+        action="store_true",
+        help="print the persisted schedule grouped by technician for the demo date",
+    )
+    inspection.add_argument(
+        "--show-handoffs",
+        action="store_true",
+        help="print recent MongoDB events that need human follow-up",
+    )
     args = parser.parse_args()
     if args.batch_demo and not args.persist:
         parser.error("--batch-demo requires --persist")
+    if args.batch_demo and (args.show_schedule or args.show_handoffs):
+        parser.error("--batch-demo cannot be combined with a database inspection option")
+    if (args.show_schedule or args.show_handoffs) and not args.persist:
+        parser.error("database inspection requires --persist")
     persistence = create_workflow_persistence() if args.persist else None
     try:
+        if args.show_schedule:
+            rows = persistence.list_schedule_by_technician(SERVICE_DATE)
+            print(json.dumps(rows, indent=2, default=str))
+            return 0
+        if args.show_handoffs:
+            rows = persistence.find_handoffs()
+            print(json.dumps(rows, indent=2, default=str))
+            return 0
         if args.batch_demo:
             return _run_batch_demo(persistence)
         if persistence is not None and persistence.is_do_not_call(UUID("10000000-0000-4000-8000-000000000001")):

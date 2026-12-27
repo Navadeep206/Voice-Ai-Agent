@@ -22,6 +22,9 @@ visit/date integrity and prevent two active bookings from using the same slot.
 MongoDB stores flexible interaction events such as transcripts, extracted
 details, and handoff decisions. Keeping those event documents separate avoids
 making the relational booking tables carry evolving conversation payloads.
+PostgreSQL uses a bounded per-process connection pool. Schedule assignments
+and status changes are persisted in batched statements, and schedule audit
+events are inserted as one MongoDB bulk write.
 See [the data contracts and database design](docs/data-contracts.md).
 
 ## Local setup
@@ -117,6 +120,13 @@ tracing enabled. Set `LANGSMITH_ENDPOINT` to match your LangSmith web app's
 region (for example, `https://aws.api.smith.langchain.com` for
 `aws.smith.langchain.com`). The script prints direct trace URLs for assignment
 evidence.
+
+Inspect the persisted technician schedule or recent human handoffs with:
+
+```sh
+shramii-demo --persist --show-schedule
+shramii-demo --persist --show-handoffs
+```
 
 The assignment does not provide verified repair amounts. The price source
 therefore keeps pricing questions in a human handoff; adding sample numbers

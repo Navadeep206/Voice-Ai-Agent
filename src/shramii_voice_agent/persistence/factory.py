@@ -14,11 +14,16 @@ def create_workflow_persistence(
     """Build repositories and verify both configured databases are reachable."""
     settings = config or DatabaseConfig.from_environment()
     postgres = PostgresRepository(settings.postgres_dsn)
-    mongo = MongoEventRepository(settings.mongodb_uri, settings.mongodb_database)
+    try:
+        mongo = MongoEventRepository(settings.mongodb_uri, settings.mongodb_database)
+    except Exception:
+        postgres.close()
+        raise
     try:
         postgres.ping()
         mongo.ping()
     except Exception:
+        postgres.close()
         mongo.close()
         raise
     return WorkflowPersistence(postgres, mongo)

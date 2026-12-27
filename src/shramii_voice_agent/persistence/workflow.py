@@ -44,8 +44,17 @@ class WorkflowPersistence:
         """Read the batch context needed by the CLI's end-to-end schedule demo."""
         return self._postgres.load_schedule_snapshot(service_date)
 
+    def list_schedule_by_technician(self, service_date: date) -> list[dict[str, object]]:
+        """Return the required relational schedule view for a service date."""
+        return self._postgres.list_schedule_by_technician(service_date)
+
+    def find_handoffs(self, *, limit: int = 100) -> list[dict[str, object]]:
+        """Return recent MongoDB interaction events requiring human follow-up."""
+        return self._mongo.find_handoffs(limit=limit)
+
     def close(self) -> None:
-        """Release the MongoDB client owned by the persistence composition."""
+        """Release PostgreSQL pool and MongoDB client resources."""
+        self._postgres.close()
         self._mongo.close()
 
     def record_call(self, result: CallingAgentResult) -> None:
@@ -165,6 +174,7 @@ class WorkflowPersistence:
         entries: tuple[SchedulePlanEntry, ...],
     ) -> None:
         self._postgres.persist_schedule(entries)
+        events: list[InteractionEventRecord] = []
         for entry in entries:
             decision = entry.decision
             if entry.assignment is not None:
@@ -181,17 +191,19 @@ class WorkflowPersistence:
                     f"{handoff_reason}:{decision.reason}"
                 )
             if decision.handoff_required:
-                self._record_handoff(
-                    interaction_id,
-                    customer_id,
-                    entry.visit_id,
-                    key,
-                    decision.handoff_reason or HandoffReason.TECHNICAL_FAILURE,
-                    decision.reason,
-                    urgency=decision.urgency,
+                events.append(
+                    self._handoff_event(
+                        interaction_id,
+                        customer_id,
+                        entry.visit_id,
+                        key,
+                        decision.handoff_reason or HandoffReason.TECHNICAL_FAILURE,
+                        decision.reason,
+                        urgency=decision.urgency,
+                    )
                 )
             else:
-                self._mongo.record_event(InteractionEventRecord(
+                events.append(InteractionEventRecord(
                     schema_version=1,
                     event_id=_event_id(interaction_id, key),
                     interaction_id=interaction_id,
@@ -201,6 +213,7 @@ class WorkflowPersistence:
                     occurred_at=datetime.now(timezone.utc),
                     decision=decision,
                 ))
+        self._mongo.record_events(events)
 
     def _record_handoff(
         self,
@@ -214,6 +227,31 @@ class WorkflowPersistence:
         transcript_text: str | None = None,
         urgency: Urgency = Urgency.ROUTINE,
     ) -> None:
+        self._mongo.record_event(
+            self._handoff_event(
+                interaction_id,
+                customer_id,
+                visit_id,
+                key,
+                reason,
+                message,
+                transcript_text=transcript_text,
+                urgency=urgency,
+            )
+        )
+
+    @staticmethod
+    def _handoff_event(
+        interaction_id: UUID,
+        customer_id: UUID,
+        visit_id: UUID | None,
+        key: str,
+        reason: HandoffReason,
+        message: str,
+        *,
+        transcript_text: str | None = None,
+        urgency: Urgency = Urgency.ROUTINE,
+    ) -> InteractionEventRecord:
         decision = DecisionRecord(
             action=DecisionAction.HUMAN_HANDOFF,
             reason=message[:240].replace("\n", " ").replace("\r", " "),
@@ -221,7 +259,7 @@ class WorkflowPersistence:
             handoff_reason=reason,
             urgency=urgency,
         )
-        self._mongo.record_event(InteractionEventRecord(
+        return InteractionEventRecord(
             schema_version=1,
             event_id=_event_id(interaction_id, f"handoff:{key}"),
             interaction_id=interaction_id,
@@ -231,7 +269,7 @@ class WorkflowPersistence:
             occurred_at=datetime.now(timezone.utc),
             transcript_text=transcript_text,
             decision=decision,
-        ))
+        )
 
 
 def _event_id(interaction_id: UUID, key: str) -> UUID:
