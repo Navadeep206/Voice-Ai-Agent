@@ -110,13 +110,18 @@ def _knowledge_index() -> KnowledgeRetriever:
 
         from shramii_voice_agent.knowledge.hybrid import HybridKnowledgeIndex
 
+        config = GeminiModelConfig.from_environment()
         return HybridKnowledgeIndex(
             list(lexical.chunks),
             document_embedder=GoogleGenerativeAIEmbeddings(
-                model="gemini-embedding-001", task_type="RETRIEVAL_DOCUMENT"
+                model="gemini-embedding-001",
+                task_type="RETRIEVAL_DOCUMENT",
+                api_key=config.api_key,
             ),
             query_embedder=GoogleGenerativeAIEmbeddings(
-                model="gemini-embedding-001", task_type="RETRIEVAL_QUERY"
+                model="gemini-embedding-001",
+                task_type="RETRIEVAL_QUERY",
+                api_key=config.api_key,
             ),
         )
     except Exception as exc:

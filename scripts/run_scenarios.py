@@ -157,13 +157,17 @@ def _live_agents() -> _ScenarioAgents:
     ])
     document_embedder = _ObservedEmbedder(
         GoogleGenerativeAIEmbeddings(
-            model="gemini-embedding-001", task_type="RETRIEVAL_DOCUMENT"
+            model="gemini-embedding-001",
+            task_type="RETRIEVAL_DOCUMENT",
+            api_key=config.api_key,
         ),
         usage,
     )
     query_embedder = _ObservedEmbedder(
         GoogleGenerativeAIEmbeddings(
-            model="gemini-embedding-001", task_type="RETRIEVAL_QUERY"
+            model="gemini-embedding-001",
+            task_type="RETRIEVAL_QUERY",
+            api_key=config.api_key,
         ),
         usage,
     )
