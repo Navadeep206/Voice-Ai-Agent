@@ -43,6 +43,61 @@ flowchart LR
    The stores do not share a transaction; an adapter must expose partial
    completion and support idempotent retry.
 
+## Example webhook contract
+
+The payload below is illustrative. The adapter must validate it against the
+chosen provider's actual contract and verify the signature from the HTTP
+headers before trusting any field.
+
+```json
+{
+  "id": "evt_demo_01JEXAMPLE7M2K9",
+  "type": "visit.updated",
+  "occurred_at": "2026-12-27T08:30:00Z",
+  "data": {
+    "visit": {
+      "id": "provider_visit_84721",
+      "customer_id": "provider_customer_194",
+      "service_date": "2026-12-28",
+      "status": "confirmed",
+      "appliance_type": "refrigerator",
+      "technician_id": "provider_technician_08",
+      "slot": {
+        "id": "provider_slot_20261228_morning_1",
+        "code": "morning-1",
+        "starts_at": "09:00:00",
+        "ends_at": "10:00:00",
+        "timezone": "Asia/Kolkata"
+      }
+    }
+  }
+}
+```
+
+Store a receipt before applying the update. A duplicate `(provider, event_id)`
+means the delivery was already accepted; acknowledge it without applying the
+event twice. Do not put the raw webhook body or customer transcript in this
+receipt table.
+
+```sql
+CREATE TABLE webhook_receipts (
+    receipt_id UUID PRIMARY KEY,
+    provider TEXT NOT NULL CHECK (length(btrim(provider)) > 0),
+    event_id TEXT NOT NULL CHECK (length(btrim(event_id)) > 0),
+    event_type TEXT NOT NULL CHECK (length(btrim(event_type)) > 0),
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    processed_at TIMESTAMPTZ,
+    processing_status TEXT NOT NULL DEFAULT 'received'
+        CHECK (processing_status IN (
+            'received', 'processing', 'processed', 'retryable_error', 'rejected'
+        )),
+    payload_sha256 CHAR(64) NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
+    safe_error_code TEXT,
+    UNIQUE (provider, event_id),
+    CHECK (processing_status <> 'processed' OR processed_at IS NOT NULL)
+);
+```
+
 ## Data mapping
 
 | External information | Internal storage | Rule |

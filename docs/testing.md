@@ -16,9 +16,13 @@ uv run python scripts/create_langsmith_traces.py
 ```
 
 The script prints the successful `call_menu → details → schedule` trace URL
-and an expected routing-failure trace URL. It does not use a real customer or
-write to the databases. The most recent verified links are recorded in
-[`demo-evidence.md`](demo-evidence.md).
+and an expected routing-failure trace URL. Without database settings, the
+successful workflow uses an in-memory schedule. When `POSTGRES_DSN`,
+`MONGODB_URI`, and `MONGODB_DATABASE` are all configured, it also persists the
+call response, extracted details, and scheduling decision. That mode uses the
+synthetic first visit from `demo_seed.sql` for `SHRAMII_SERVICE_DATE` (tomorrow
+by default); seed that date before running it. The most recent verified links
+are recorded in [`demo-evidence.md`](demo-evidence.md).
 
 The unit suite needs no credentials. CI also runs the database bootstrap tests
 against disposable PostgreSQL and MongoDB services. The PostgreSQL test creates

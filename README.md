@@ -91,9 +91,11 @@ These examples show the terminal experience:
 The following historical output was captured with
 `uv run shramii-demo --persist --show-schedule` against the configured
 PostgreSQL database. It returned 10 persisted bookings for `2027-01-05` across
-all three technicians. New seed runs use tomorrow's date, and rerunning the seed
-does not overwrite existing records. For an existing seed from another date,
-set `SHRAMII_SERVICE_DATE` to that date or reinitialize a disposable demo DB:
+all three technicians. The seed uses tomorrow's database-local date. Rerunning
+it moves the known synthetic visit, slot, assignment, and wait-list fixtures to
+that date while preserving their current visit and assignment statuses. For an
+existing seed you want to inspect before reseeding, set `SHRAMII_SERVICE_DATE`
+to its current date:
 
 | Technician | Bookings | Example assignments |
 | --- | ---: | --- |

@@ -49,6 +49,20 @@ class DatabaseSchemaIntegrationTests(unittest.TestCase):
                     connection.execute("SELECT count(*) FROM service_slots").fetchone()[0],
                     12,
                 )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT count(*) FROM schedule_assignments "
+                        "WHERE service_date = CURRENT_DATE + 1 AND status = 'booked'"
+                    ).fetchone()[0],
+                    6,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT count(*) FROM waiting_list_entries "
+                        "WHERE service_date = CURRENT_DATE + 1 AND status = 'waiting'"
+                    ).fetchone()[0],
+                    4,
+                )
             finally:
                 connection.execute(
                     sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name))

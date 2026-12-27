@@ -252,7 +252,7 @@ class PostgresRepository:
                     INSERT INTO schedule_assignments (
                         assignment_id, visit_id, service_slot_id, service_date, status
                     ) VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (visit_id) WHERE status = 'booked' DO NOTHING
+                    ON CONFLICT DO NOTHING
                     """,
                     assignment_rows,
                 )
