@@ -15,7 +15,7 @@ def create_gemini_detail_extractor(
         model=config.model_name,
         api_key=config.api_key,
         timeout=30,
-        max_retries=1,
+        max_retries=0,  # The detail adapter owns the bounded retry policy.
     )
     return LangChainDetailExtractor(model)
 

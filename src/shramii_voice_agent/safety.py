@@ -28,6 +28,7 @@ _URGENT_PATTERNS = (
     r"धुआँ|धुआं|चिंगारी",
 )
 _OPT_OUT_PATTERNS = (
+    r"^\s*stop[.!\s]*$",
     r"\bdo\s+not\s+call\b", r"\bdon['’]?t\s+call\b", r"\bstop\s+calling\b",
     r"\bno\s+more\s+calls\b", r"\bcall\s+mat\s+karo\b",
     r"\bphone\s+mat\s+karo\b", r"\bmujhe\s+call\s+mat\s+karo\b",
