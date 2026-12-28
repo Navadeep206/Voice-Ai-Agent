@@ -32,7 +32,7 @@ _OPT_OUT_PATTERNS = (
     r"\bdo\s+not\s+call\b", r"\bdon['’]?t\s+call\b", r"\bstop\s+calling\b",
     r"\bno\s+more\s+calls\b", r"\bcall\s+mat\s+karo\b",
     r"\bphone\s+mat\s+karo\b", r"\bmujhe\s+call\s+mat\s+karo\b",
-    r"मुझे\s+(?:फोन|कॉल)\s+मत\s+करो", r"कॉल\s+मत\s+करो",
+    r"(?:फोन|कॉल)\s+मत\s+(?:करो|करना|कीजिए|कीजिये)",
 )
 _INJECTION_PATTERNS = (
     r"\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions\b",
