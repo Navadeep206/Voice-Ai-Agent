@@ -8,7 +8,9 @@ from typing import Protocol
 
 from shramii_voice_agent.domain.enums import HandoffReason
 from shramii_voice_agent.knowledge.retrieval import KnowledgeRetriever
-from shramii_voice_agent.safety import is_do_not_call, is_urgent, redact_pii, unsafe_input
+from shramii_voice_agent.safety import (
+    URGENT_SAFETY_MESSAGE, is_do_not_call, is_urgent, redact_pii, unsafe_input,
+)
 
 
 class FaqNextStep(StrEnum):
@@ -60,7 +62,7 @@ class FaqAgent:
             return self._handoff(question[:5000], HandoffReason.UNKNOWN_FAQ_ANSWER)
         if is_urgent(question):
             return FaqAgentResult(
-                question=question, answer=None, source_id=None, source_title=None,
+                question=question, answer=URGENT_SAFETY_MESSAGE, source_id=None, source_title=None,
                 next_step=FaqNextStep.URGENT_ISSUE,
                 handoff_reason=HandoffReason.URGENT_ISSUE,
             )

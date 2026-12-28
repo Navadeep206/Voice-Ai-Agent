@@ -12,10 +12,18 @@ class UnsafeInput(StrEnum):
     OFF_TOPIC = "off_topic"
 
 
+URGENT_SAFETY_MESSAGE = (
+    "Stop using the appliance. If there is smoke, fire, or a gas smell, move to a safe "
+    "place and call local emergency services. Do not touch the appliance or use water "
+    "on an electrical fire. A team member will follow up."
+)
+
 _URGENT_PATTERNS = (
     r"\bsmok(?:e|ing)\b", r"\bspark(?:s|ing)?\b", r"\bshort\s*circuit\b",
     r"\belectric(?:al)?\s+shock\b", r"\bgas\s+leak\b", r"\bfire\b",
     r"\bburning\s+(?:smell|odor)\b", r"\bsmell\s+of\s+burning\b",
+    r"\b(?:is|are|keeps?|started|starts?)\s+(?:burning|smouldering|smoldering)\b",
+    r"\b(?:burnt|burning)\s+smell\b", r"\bsmells?\s+burnt\b",
     r"jalne\s+ki\s+badboo", r"\baag\b", r"जलने\s+की\s+बदबू", r"आग",
     r"धुआँ|धुआं|चिंगारी",
 )

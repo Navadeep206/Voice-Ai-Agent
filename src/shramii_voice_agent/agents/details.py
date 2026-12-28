@@ -8,7 +8,9 @@ from typing import Protocol
 
 from shramii_voice_agent.domain.enums import DetailField, HandoffReason, Language
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
-from shramii_voice_agent.safety import is_do_not_call, is_urgent, redact_pii, unsafe_input
+from shramii_voice_agent.safety import (
+    URGENT_SAFETY_MESSAGE, is_do_not_call, is_urgent, redact_pii, unsafe_input,
+)
 
 
 class StructuredDetailExtractor(Protocol):
@@ -74,7 +76,7 @@ class DetailAgent:
         if self._is_urgent(transcript):
             return self._handoff(
                 transcript, HandoffReason.URGENT_ISSUE,
-                "This may be an urgent safety issue. I’m referring it to a team member now.",
+                URGENT_SAFETY_MESSAGE,
             )
 
         if is_do_not_call(transcript):

@@ -11,7 +11,9 @@ from uuid import UUID, uuid4
 
 from shramii_voice_agent.domain.enums import CallOutcome, HandoffReason
 from shramii_voice_agent.domain.models import CallResponseRecord
-from shramii_voice_agent.safety import is_do_not_call, is_urgent, unsafe_input
+from shramii_voice_agent.safety import (
+    URGENT_SAFETY_MESSAGE, is_do_not_call, is_urgent, unsafe_input,
+)
 
 
 CALL_MENU = "Press 1 to confirm your scheduled visit, 2 to cancel, 3 to reschedule."
@@ -109,7 +111,7 @@ class CallingAgent:
             self._state = _SessionState.ENDED
             return self._finish(
                 CallOutcome.INVALID_INPUT, None,
-                "This may be an urgent safety issue. I’m referring it to a team member now.",
+                URGENT_SAFETY_MESSAGE,
                 CallingNextStep.HUMAN_HANDOFF, transcript_text=text,
                 handoff_reason=HandoffReason.URGENT_ISSUE,
             )
@@ -185,7 +187,7 @@ class CallingAgent:
             self._state = _SessionState.ENDED
             return self._finish(
                 CallOutcome.INVALID_INPUT, None,
-                "This may be an urgent safety issue. I’m referring it to a team member now.",
+                URGENT_SAFETY_MESSAGE,
                 CallingNextStep.HUMAN_HANDOFF, transcript_text=text,
                 handoff_reason=HandoffReason.URGENT_ISSUE,
             )
