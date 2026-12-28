@@ -7,6 +7,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 
 from shramii_voice_agent.agents.faq import FaqAnswerSynthesizer
+from shramii_voice_agent.llm.retry import call_with_retry
 
 
 class _FaqAnswer(BaseModel):
@@ -44,13 +45,13 @@ class LangChainFaqAnswerSynthesizer(FaqAnswerSynthesizer):
         self._chain = _FAQ_PROMPT | model.with_structured_output(_FaqAnswer)
 
     def synthesize(self, question: str, passage: str, *, requires_handoff: bool) -> str:
-        result = self._chain.invoke(
+        result = call_with_retry(lambda: self._chain.invoke(
             {
                 "question": question,
                 "passage": passage,
                 "requires_handoff": "yes" if requires_handoff else "no",
             }
-        )
+        ))
         if isinstance(result, _FaqAnswer):
             return result.answer
         if isinstance(result, dict):

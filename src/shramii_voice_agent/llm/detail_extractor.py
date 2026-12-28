@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import time
-
-from google.genai.errors import APIError
-from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from shramii_voice_agent.agents.details import StructuredDetailExtractor
 from shramii_voice_agent.domain.enums import DetailField, Language
 from shramii_voice_agent.domain.models import ExtractedVisitDetails
+from shramii_voice_agent.llm.retry import call_with_retry
 
 
 _DETAIL_EXTRACTION_PROMPT = ChatPromptTemplate.from_messages(
@@ -48,12 +45,6 @@ class _DetailExtractionOutput(BaseModel):
     uncertain_fields: list[DetailField] = Field(default_factory=list)
 
 
-def _retryable(exc: Exception) -> bool:
-    if isinstance(exc, (TimeoutError, OutputParserException, ValidationError)):
-        return True
-    return isinstance(exc, APIError) and exc.code in {429, 500, 502, 503, 504}
-
-
 class LangChainDetailExtractor(StructuredDetailExtractor):
     """Use a chat model's Pydantic structured output and validate its result."""
 
@@ -66,14 +57,7 @@ class LangChainDetailExtractor(StructuredDetailExtractor):
             raise ValueError("transcript_text must be a non-empty string")
         if len(transcript_text) > 5000:
             raise ValueError("transcript_text exceeds the 5,000 character limit")
-        for attempt in range(3):
-            try:
-                result = self._chain.invoke({"transcript_text": transcript_text})
-                break
-            except Exception as exc:
-                if attempt == 2 or not _retryable(exc):
-                    raise
-                time.sleep(2 ** attempt)
+        result = call_with_retry(lambda: self._chain.invoke({"transcript_text": transcript_text}))
         if isinstance(result, ExtractedVisitDetails):
             return result
         if isinstance(result, BaseModel):

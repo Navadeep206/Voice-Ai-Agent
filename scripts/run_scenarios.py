@@ -50,6 +50,7 @@ class _LiveUsage:
     query_embeddings: int = 0
     synthesized_answers: int = 0
     embedding_failures: list[str] = field(default_factory=list)
+    synthesis_failures: list[str] = field(default_factory=list)
 
 
 class _ObservedExtractor:
@@ -96,14 +97,20 @@ class _ObservedEmbedder:
 
 
 class _ObservedSynthesizer(FaqAnswerSynthesizer):
-    def __init__(self, synthesizer: FaqAnswerSynthesizer, usage: _LiveUsage) -> None:
+    def __init__(self, synthesizer: FaqAnswerSynthesizer, usage: _LiveUsage, *, api_key: str) -> None:
         self._synthesizer = synthesizer
         self._usage = usage
+        self._api_key = api_key
 
     def synthesize(self, question: str, passage: str, *, requires_handoff: bool) -> str:
-        answer = self._synthesizer.synthesize(
-            question, passage, requires_handoff=requires_handoff
-        )
+        try:
+            answer = self._synthesizer.synthesize(
+                question, passage, requires_handoff=requires_handoff
+            )
+        except Exception as exc:
+            detail = str(exc).replace(self._api_key, "[REDACTED]")
+            self._usage.synthesis_failures.append(f"{type(exc).__name__}: {detail}")
+            raise
         self._usage.synthesized_answers += 1
         return answer
 
@@ -197,7 +204,7 @@ def _live_agents() -> _ScenarioAgents:
         query_embedder=query_embedder,
     )
     synthesizer = _ObservedSynthesizer(
-        create_gemini_faq_synthesizer(config), usage
+        create_gemini_faq_synthesizer(config), usage, api_key=config.api_key
     )
     return _ScenarioAgents(
         details,
@@ -334,7 +341,12 @@ def run_scenarios(*, live_gemini: bool = False) -> list[tuple[str, str, str]]:
             )
         assert agents.live_usage.document_embedding_batches == 1
         assert agents.live_usage.query_embeddings == 1
-        assert agents.live_usage.synthesized_answers == 1
+        if agents.live_usage.synthesized_answers != 1:
+            details = "; ".join(agents.live_usage.synthesis_failures)
+            raise SystemExit(
+                "Live Gemini FAQ synthesis failed; the FAQ used its source-text fallback. "
+                + (details if details else "No synthesized answer was returned.")
+            )
         assert agents.vector_index is not None and agents.vector_index.vector_index_ready
         results.append(("7", "Asks about an appliance service", "Gemini vector retrieval found the supporting FAQ passage and Gemini synthesized a grounded answer."))
     else:
