@@ -4,6 +4,10 @@ A modular Python demo for appliance-service calls. It confirms or reschedules vi
 
 > **Demo scope:** This project uses synthetic customer data. It simulates calls in a terminal; it does not place phone calls or connect to a live booking-platform API.
 
+## Demo video
+
+[Watch the three-minute Shramii demo](https://drive.google.com/file/d/1o01mY1IAWm0y7w5xS_GpBA9We6yxi-0b/view?usp=sharing)
+
 ## What it does
 
 - Handles confirm, cancel, reschedule, no-answer, and do-not-call responses.
