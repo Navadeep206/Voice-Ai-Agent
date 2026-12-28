@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import time
 
-from google.api_core import exceptions as google_errors
 from google.genai.errors import APIError
-from langchain_core.language_models import BaseChatModel
 from langchain_core.exceptions import OutputParserException
+from langchain_core.language_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -50,9 +49,7 @@ class _DetailExtractionOutput(BaseModel):
 
 
 def _retryable(exc: Exception) -> bool:
-    if isinstance(exc, (TimeoutError, google_errors.ServiceUnavailable,
-                        google_errors.ResourceExhausted, google_errors.DeadlineExceeded,
-                        google_errors.InternalServerError, OutputParserException, ValidationError)):
+    if isinstance(exc, (TimeoutError, OutputParserException, ValidationError)):
         return True
     return isinstance(exc, APIError) and exc.code in {429, 500, 502, 503, 504}
 
